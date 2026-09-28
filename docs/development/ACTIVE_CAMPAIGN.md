@@ -5,8 +5,8 @@ APP_ID: zgtx
 REPOSITORY: muj-badr/Forge-ZGTX
 CAMPAIGN: zgtx-v010
 TARGET: v0.1.0 barebones functional launch
-STATUS: ACTIVE
-CURRENT STAGE: C03 — HAL website-status consumption seam (source complete in working tree)
+STATUS: SOURCE COMPLETE — v0.1.0 source validated; deployment, registry, and host work remain deferred pending owner authorization
+CURRENT STAGE: C04 — v0.1 weave, validation, and Factory PR (complete in working tree)
 LAST UPDATED: 2026-09-28
 
 ## Goal
@@ -45,7 +45,7 @@ Resolved during this sweep:
 LIVE ISSUE: https://github.com/muj-badr/The-Forge/issues/478
 LIVE ISSUE STATE: ACTIVE
 
-Control/blueprint issue #478 is the current Factory-facing live issue for this bootstrap campaign until the new app repository creates its own app-local LIVE issue.
+Control/blueprint issue #478 is the campaign blueprint. This repository now carries its own Factory PR history: C03 merged as PR #3, and the C02 shell is in that same lineage. The Factory runner publishes the C04 source PR; its number is assigned at publication.
 
 ## Requirement Ledger
 
@@ -67,14 +67,14 @@ Control/blueprint issue #478 is the current Factory-facing live issue for this b
 - [x] R16 — Minimal validation/build passes.
 - [x] R17 — No live deployment, Caddy mutation, Forge registry mutation, or runtime host mutation in this campaign.
 
-R01-R05 and R17 are satisfied by the C01 repository foundation. R06-R10 and R15 are satisfied by C02. R11 and R13 are satisfied by C03. R12 is satisfied by the C02 Vite static web runtime. R16 is satisfied by `npm run build` and `npm test` passing in the working tree. The full `FORGE_FACTORY_CAMPAIGN_V1` manifest below is the authoritative Factory packet and is left unmodified by workers.
+R01-R05 and R17 are satisfied by the C01 repository foundation. R06-R10 are satisfied by C02, which also made product version and build/commit identity separately inspectable (R15). C04 completed R15 by injecting a real package version and real commit into the built surface instead of a hardcoded placeholder, with a labelled fallback when no build identity exists. R11 and R13 are satisfied by C03. R12 is satisfied by the C02 Vite static web runtime. R16 is satisfied by `npm run build` and `npm test` passing in the working tree. R14 is enforced by `tests/v0-1-scope.test.js`, which fails if out-of-scope CRM, accounting, invoicing, forecasting, lead-scoring, email-automation, or personal/VITA vocabulary leaves boundary copy, or if a deployment, host, or registry artifact appears in the repository. The full `FORGE_FACTORY_CAMPAIGN_V1` manifest below is the authoritative Factory packet and is left unmodified by workers.
 
 ## Stages
 
 - [x] C01 — Create Forge ZGTX repository foundation
 - [x] C02 — Build minimal v0.1 ZGTX app shell and data lanes
 - [x] C03 — Add HAL website-status consumption seam
-- [ ] C04 — v0.1 weave, validation, and Factory PR
+- [x] C04 — v0.1 weave, validation, and Factory PR
 
 Use:
 - [ ] pending
@@ -211,36 +211,42 @@ FORGE_FACTORY_CAMPAIGN_V1 -->
 
 ## Current Work
 
-STAGE: C03
-GOAL: Implement the Website lane as a read-only HAL website-status consumer for zigguratx.ca.
-BRANCH: factory/job-513
+STAGE: C04
+GOAL: Weave v0.1, run final source validation, reconcile docs and campaign state, and publish the Factory source PR.
+BRANCH: factory/job-515
 PR: pending Factory execution
 
-C03 SOURCE PRESENT:
-- `src/hal-website-status.js` — the adapter seam. Declares HAL as the authority, reads its configuration from `VITE_HAL_WEBSITE_STATUS_*`, normalizes HAL payloads (single object, array, or nested envelope) into an explicit projection, and performs a single on-demand `GET` bounded by an abort timeout. It never schedules, repeats, or retries on a timer.
-- `src/website-lane.js` — the Website lane and the Overview website-health card. Shows the HAL state as text, the HAL authority and provenance rows, observation age and currency, and the explicit statement that nothing is stored in ZGTX.
-- `src/main.js` — wires the seam: one read when the Website lane is opened, an explicit `Refresh from HAL` control, and an optional `hal.website.status` Forge Events subscription. No `fetch` in the shell and no write of HAL data into ZGTX state.
-- `src/text.js` — shared escaping and date/age formatting used by the shell and the lane.
-- `.env.example` — documented, credential-free seam configuration.
-- `.gitignore` — keeps `node_modules`, `dist`, and real `.env*` files out of the repository.
-- `forge.app.yaml` — `integrations.hal` block declaring the read-only seam, `read_policy: on-demand-only`, and explicit `scheduler_in_zgtx: forbidden`, `probe_in_zgtx: forbidden`, `local_status_storage: none`, `credentials_in_client: forbidden`, `missing_signal_state: unavailable`.
-- `tests/` — `node --test` coverage of the seam, the lane copy, the shell wiring, the no-monitoring boundary, and a `linkedom` DOM smoke run of the real shell.
-- `src/env.js` — single guarded runtime-env accessor so the shell never touches `import.meta.env` directly and the surface stays testable outside a bundler.
-- `index.html` — loads `src/styles.css` as a stylesheet link so the shell module is bundler-agnostic and testable.
-- `package.json` / `scripts/ensure-build-deps.mjs` — `npm test` script, and `npm run build` now resolves its own build tooling so the declared validation runs from a clean checkout.
+C04 WEAVE PRESENT:
+- `scripts/build-identity.mjs` — one resolver for the two identity values. Product version comes from `package.json`; build commit resolves `VITE_BUILD_COMMIT` → `BUILD_COMMIT` → the commit actually built (`git rev-parse --short HEAD`) → `GITHUB_SHA` for a git-less build → the labelled placeholder `source`. It never invents a commit.
+- `vite.config.js` — injects `VITE_APP_VERSION` and `VITE_BUILD_COMMIT` at build and dev time. No plugins, no proxy, no server, no deployment behaviour.
+- `src/env.js` / `src/main.js` — product version and build commit are read through the one guarded env accessor; the shell no longer hardcodes a version literal, and the topbar and footer still show the two values separately.
+- `tests/v0-1-scope.test.js` — final campaign-scope validation: the five-lane navigation constant, required Forge App artifacts, the durable VITA/HAL/navigation boundary in `README.md`/`AGENTS.md`/`FORGE_APP.md`, `app_id: zgtx` identity and ZGTX/HAL data authority in `forge.app.yaml`, one product version across `package.json`/`forge.app.yaml`/`src/env.js`/docs, no deployment, host, registry, or monitoring artifact anywhere in the repository, and out-of-scope CRM/accounting/invoicing/forecasting/lead-scoring/email-automation/personal vocabulary appearing only inside explicit boundary copy.
+- `tests/build-identity.test.js` / `tests/runtime-env.test.js` — executable coverage of the identity resolver and the runtime accessor, including that a repository without git metadata reports `source` rather than a fake commit.
+- `.env.example` — the `VITE_BUILD_COMMIT` line is now documented as a build-time injection with a local override, not something an operator must keep in step by hand.
+- Docs reconciled: `README.md`, `FORGE_APP.md`, `DEPLOYMENT_PLAN.md`, `APP_IDENTITY.md`, and this campaign now describe the same v0.1 scope, the same validation evidence, and the same "nothing is deployed" posture.
+
+V0.1 SURFACE AS BUILT:
+- `Overview` — company state and current priorities, active ZigguratX projects, ZigguratX company opportunities, and the HAL-sourced website-health card.
+- `Projects` — ZigguratX-only project/initiative stream.
+- `Opportunities` — ZigguratX company opportunities only (contract, consulting, grant, program, partnership, client lead, company job, company gig), with the VITA exclusion stated in the lane.
+- `Vision` — durable strategy memory: vision, strategic direction, current bets, target sectors, capabilities, rejected directions, strategy changes.
+- `Website` — read-only HAL projection with provenance, plus the explicit statement that ZGTX runs no probe, scheduler, or uptime polling.
+- product version and build/commit identity, separately inspectable in the topbar and footer.
+- persistence is ZGTX-owned company state only, in browser storage under `forge.zgtx.v0.1`.
 
 TRUTHFULNESS POSTURE:
 - unconfigured endpoint, non-http(s) endpoint, no `fetch`, timeout, network failure, non-2xx, unreadable body, an answer with no `zigguratx.ca` entry, and an unrecognised HAL label all render as unavailable/unknown with the reason. No payload shape is promoted to healthy without a recognised HAL label.
 - a HAL observation older than the staleness window is shown with its real age and marked not current rather than presented as current health.
 - when no HAL endpoint is configured the lane still renders and says so; it never invents a status.
+- build identity is honest in the same way: an unidentifiable build says `source` or `dev`, never a guessed commit.
 
 ASSUMED SEAM: the Forge Events browser binding is assumed to be `globalThis.ForgeEvents` or `globalThis.forge.events` exposing `on(topic, handler)`, because no Forge Core browser client contract is fixed. When no event bus is present, the on-demand read is the only path. This is recorded as an assumption, not a contract.
 
 ACCEPTANCE:
-- Website status source is configurable and identified as HAL.
-- Missing HAL signal produces truthful unavailable/degraded UI, not fake green status.
-- HAL authority/provenance is visible.
-- No scheduler, probe, uptime monitor, or duplicate website-health truth is added to ZGTX.
+- All acceptance criteria from this campaign are represented in this ledger, in repository docs, or in implemented source; the representation is asserted by `tests/v0-1-scope.test.js`.
+- Final validation passes: declared `npm run build`, plus `npm test`.
+- No out-of-scope VITA, personal, CRM, accounting, monitoring, deployment, Caddy, registry, or runtime-host work is included; the repository contains no deployment, host, registry, or monitoring artifact at all.
+- This campaign records current status and evidence.
 
 ## Owner Decisions
 
@@ -264,15 +270,17 @@ DEPLOYMENT PLAN REVIEW: DONE
 - `DEPLOYMENT_PLAN.md`: created by C01 with a phased, owner-authorized path, ZGTX/HAL/Forge Core/VITA data-authority table, and no baked secrets.
 - C03 changes no host, container, Caddy, registry, or runtime configuration. Wiring a real HAL endpoint is a later owner-authorized configuration step and is not a deployment.
 - C03 adds a required build-tooling preinstall step so `npm run build` succeeds from a clean checkout; this is a local build convenience, not a runtime change.
+- C04 changes no host, container, Caddy, registry, routing, or runtime configuration. `vite.config.js` and `scripts/build-identity.mjs` only decide what version and commit the build stamps into the bundle; they start no server, publish no image, and change no route. `DEPLOYMENT_PLAN.md` is re-read and unchanged in substance: nothing is deployed, and every phase still requires separate owner authorization.
 
 ## Blockers
 
-- No exact HAL website-status endpoint is known yet. This does not block C03: the seam is configurable and the lane degrades truthfully.
+- No exact HAL website-status endpoint is known yet. This did not block the campaign: the seam is configurable and the lane degrades truthfully. Pointing it at the real HAL endpoint is later owner-authorized configuration.
 - A Forge Core browser event-bus contract is not yet fixed; the subscription is optional and the on-demand read is the fallback.
+- A live host, route, and Forge App Registry entry do not exist. They are not blockers for v0.1 source; they are the first things an owner must authorize after review.
 
 ## Deferred / Superseded
 
-- Forge Registry entry is deferred until source is proven or separately approved.
+- Forge Registry entry is deferred until the owner reviews the completed v0.1 source and separately approves registry mutation.
 - Live deployment, Caddy routing, Forge ID cutover, and host runtime mutation are deferred.
 - CRM, accounting, invoicing, email automation, sales forecasting, AI lead scoring, and generic productivity are explicitly out of scope.
 - Any ZGTX-owned website monitoring, probe, scheduler, uptime history, or status database stays out of scope permanently; HAL owns it.
@@ -282,13 +290,21 @@ DEPLOYMENT PLAN REVIEW: DONE
 - Blueprint/control issue: https://github.com/muj-badr/The-Forge/issues/478
 - Factory job C01: https://github.com/muj-badr/The-Forge/issues/483
 - Factory job C02: PR merged in this repository — minimal v0.1 app shell and company lanes.
-- Factory job C03: this working tree — HAL website-status consumption seam.
+- Factory job C03: PR merged in this repository — HAL website-status consumption seam.
+- Factory job C04: this working tree — v0.1 weave, final validation, and campaign reconcile.
 - C01 local evidence: required Forge App artifacts present at repository root, `app_id: zgtx` and name `Forge ZGTX` declared in `forge.app.yaml`, and boundary text present in `README.md`, `AGENTS.md`, `FORGE_APP.md`, and this campaign.
 - C02 local evidence: `npm run build` produces the five-lane shell; Overview, Projects, Opportunities, Vision, and Website lanes render; product version and build identity are separately inspectable.
-- C03 local evidence: `npm test` passes 54 checks covering seam normalization, every unavailable/degraded path, stale and unrecognised-signal handling, the absence of scheduler/probe/persistence primitives in `src/`, the lane copy that carries HAL authority and provenance, and a real-DOM boot of the five-lane shell proving the lane never claims healthy without a HAL signal. `npm run build` succeeds from a clean checkout with no `node_modules` present.
+- C03 local evidence: `npm test` covered seam normalization, every unavailable/degraded path, stale and unrecognised-signal handling, the absence of scheduler/probe/persistence primitives in `src/`, the lane copy that carries HAL authority and provenance, and a real-DOM boot of the five-lane shell proving the lane never claims healthy without a HAL signal. `npm run build` succeeded from a clean checkout with no `node_modules` present.
+- C04 local evidence: declared `npm run build` succeeds and `npm test` passes 72 checks. The new checks prove the five-lane navigation constant, the durable VITA/HAL boundary in the three top-level docs, the `zgtx` identity and ZGTX/HAL data authority in `forge.app.yaml`, one product version across `package.json`, `forge.app.yaml`, `src/env.js`, `README.md`, and `FORGE_APP.md`, a repository with no deployment, host, registry, or monitoring artifact, out-of-scope vocabulary confined to boundary copy, and build identity that resolves honestly (explicit value, then the commit actually built, then a CI commit, then the labelled placeholder `source`). A real `vite build` in this working tree stamps the real short commit into the bundle, so the shipped surface shows an honest build identity instead of a placeholder.
+- The manifest block above is unchanged by workers; Factory owns the packet.
 
 ## Next
 
-C03 is complete in the working tree. Factory runs final declared validation and publishes the source change.
+The v0.1.0 source campaign is complete. Factory runs the declared final validation and publishes the source PR; merge follows Forge policy.
 
-Then C04: final weave — reconcile the campaign, README, FORGE_APP, and identity records, re-run declared validation, and publish the v0.1 source PR with no deployment, Caddy, registry, or host change.
+What remains is deliberately outside this Blueprint and needs explicit owner instruction:
+
+1. owner review of the v0.1 source and of `APP_IDENTITY.md`, which is still `DRAFT` and has had no human review;
+2. owner-authorized configuration of a real HAL website-status endpoint, if one exists;
+3. a Forge Core browser event-bus contract, to replace the assumed `ForgeEvents` binding;
+4. owner-authorized deployment phases 3-5 in `DEPLOYMENT_PLAN.md`: a runtime, a Forge App Registry entry for `zgtx`, and public routing under the Forge ID boundary.
