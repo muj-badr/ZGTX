@@ -96,7 +96,8 @@ jobs:
     executor: ai
     class: M
     task:
-      summary: Create the standalone Forge-ZGTX repository foundation for app_id zgtx and product name Forge ZGTX. Add required Forge App repository files: README.md, AGENTS.md with master callback, FORGE_APP.md, forge.app.yaml, APP_IDENTITY.md, DEPLOYMENT_PLAN.md, and keep docs/development/ACTIVE_CAMPAIGN.md current. Use current Forge contracts and preserve the explicit boundary: ZGTX is ZigguratX company/business only; VITA keeps personal job hunting and personal side-hustles; general personal Forge responsibilities stay outside ZGTX. Do not implement unrelated apps or modify live deployment.
+      summary: |-
+        Create the standalone Forge-ZGTX repository foundation for app_id zgtx and product name Forge ZGTX. Add required Forge App repository files: README.md, AGENTS.md with master callback, FORGE_APP.md, forge.app.yaml, APP_IDENTITY.md, DEPLOYMENT_PLAN.md, and keep docs/development/ACTIVE_CAMPAIGN.md current. Use current Forge contracts and preserve the explicit boundary: ZGTX is ZigguratX company/business only; VITA keeps personal job hunting and personal side-hustles; general personal Forge responsibilities stay outside ZGTX. Do not implement unrelated apps or modify live deployment.
       acceptance:
         - Repository canonical target is muj-badr/Forge-ZGTX.
         - forge.app.yaml uses app_id zgtx and name Forge ZGTX.
@@ -127,7 +128,8 @@ jobs:
     class: M
     depends_on: [C01]
     task:
-      summary: Implement the lightest suitable v0.1 app shell with exactly these top-level navigation lanes: Overview, Projects, Opportunities, Vision, Website. Add minimal ZigguratX-only data representations for company state, projects, opportunities, and vision/strategy memory. Keep the UI barebones and functional. Do not add CRM, accounting, email automation, generic productivity, personal job hunting, personal gigs, or side-hustle functionality.
+      summary: |-
+        Implement the lightest suitable v0.1 app shell with exactly these top-level navigation lanes: Overview, Projects, Opportunities, Vision, Website. Add minimal ZigguratX-only data representations for company state, projects, opportunities, and vision/strategy memory. Keep the UI barebones and functional. Do not add CRM, accounting, email automation, generic productivity, personal job hunting, personal gigs, or side-hustle functionality.
       acceptance:
         - Navigation exposes Overview, Projects, Opportunities, Vision, Website and no extra v0.1 product lanes.
         - Overview shows company state, active projects, ZigguratX opportunities, website health summary, and priorities.
@@ -156,7 +158,8 @@ jobs:
     class: S
     depends_on: [C02]
     task:
-      summary: Implement the Website lane as a read-only HAL website-status consumer for zigguratx.ca. HAL remains the monitor and source of website health truth. If no exact HAL endpoint exists yet, add a configurable adapter seam and truthful unavailable/degraded empty state with provenance copy. Do not create probes, schedulers, uptime polling, duplicate monitoring storage, or fabricated website status.
+      summary: |-
+        Implement the Website lane as a read-only HAL website-status consumer for zigguratx.ca. HAL remains the monitor and source of website health truth. If no exact HAL endpoint exists yet, add a configurable adapter seam and truthful unavailable/degraded empty state with provenance copy. Do not create probes, schedulers, uptime polling, duplicate monitoring storage, or fabricated website status.
       acceptance:
         - Website status source is configurable and identified as HAL.
         - Missing HAL signal produces truthful unavailable/degraded UI, not fake green status.
@@ -180,7 +183,8 @@ jobs:
     class: S
     depends_on: [C02, C03]
     task:
-      summary: Run final source validation, reconcile docs and campaign state, and publish the Factory source PR for Forge ZGTX v0.1.0. Keep deployment, Caddy, Forge registry mutation, and runtime host changes out of this campaign unless a later explicit owner instruction adds them.
+      summary: |-
+        Run final source validation, reconcile docs and campaign state, and publish the Factory source PR for Forge ZGTX v0.1.0. Keep deployment, Caddy, Forge registry mutation, and runtime host changes out of this campaign unless a later explicit owner instruction adds them.
       acceptance:
         - All acceptance criteria from this campaign are represented in docs/campaign or implemented source.
         - Final validation passes.
