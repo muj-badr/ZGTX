@@ -1,4 +1,4 @@
-import {readBuildCommit, readRuntimeEnv} from './env.js';
+import {readBuildCommit, readProductVersion, readRuntimeEnv} from './env.js';
 import {
   halWebsiteStatusPending,
   parseHalWebsiteStatusEvent,
@@ -9,7 +9,7 @@ import {VISION_CATEGORIES, loadState, newId, nowIso, saveState} from './store.js
 import {esc, formatDate} from './text.js';
 import {websiteLane, websiteStatusCard} from './website-lane.js';
 
-const PRODUCT_VERSION = '0.1.0';
+const PRODUCT_VERSION = readProductVersion();
 const BUILD_COMMIT = readBuildCommit();
 const LANES = ['Overview', 'Projects', 'Opportunities', 'Vision', 'Website'];
 

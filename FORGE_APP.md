@@ -70,3 +70,9 @@ Binding identity decisions are recorded in `APP_IDENTITY.md` and are currently `
 ## Development
 
 The active release source of truth is `docs/development/ACTIVE_CAMPAIGN.md`.
+
+The v0.1.0 source is complete: `Overview | Projects | Opportunities | Vision | Website`, ZGTX-owned company state/projects/opportunities/vision, a read-only HAL website projection, and separately inspectable product version and build/commit identity. The product version is the `version` in `package.json`; the build commit resolves from an explicit `VITE_BUILD_COMMIT`, then the commit actually built, then `GITHUB_SHA`, then the labelled placeholder `source`. ZGTX never displays a guessed commit, and never displays a guessed website status.
+
+Validation is project-native and runs without a browser, a network, or a deployed host: `npm run build` and `npm test`. `tests/v0-1-scope.test.js` asserts the v0.1 scope itself — the five lanes, the durable VITA/HAL boundary, this app's identity and data authority, one product version across manifest and docs, and the absence of any deployment, host, registry, or monitoring artifact in the repository.
+
+Still outstanding by owner decision, not by omission: `APP_IDENTITY.md` remains `DRAFT` with no human review, the real HAL website-status endpoint is not yet known, and no runtime, route, or Forge App Registry entry exists.

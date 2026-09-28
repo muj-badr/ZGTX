@@ -183,5 +183,6 @@ Non-waivable regardless of stage:
 - Design contract: `0.2`
 - Registry adoption: pending-verification
 - Identity status: DRAFT
+- v0.1 source surface: exists in `src/` (five lanes) and builds; it has not been reviewed by the owner and no deployed surface exists to verify against
 
 This file is not evidence of design adoption. It becomes approved identity only when the owner reviews it and the real v0.1 surface exists to verify against.

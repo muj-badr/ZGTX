@@ -7,7 +7,9 @@ Campaign: `zgtx-v010`
 
 ## Current state
 
-Nothing is deployed. ZGTX has no runtime, no host, no reverse-proxy route, and no Forge App Registry entry. This repository is the source foundation for v0.1.0 only.
+Nothing is deployed. ZGTX has no runtime, no host, no reverse-proxy route, and no Forge App Registry entry.
+
+The v0.1.0 source is complete and validated in this repository: a static web UI for `Overview | Projects | Opportunities | Vision | Website`, ZGTX-owned company state/projects/opportunities/vision, a read-only HAL website projection, and separately inspectable product version and build/commit identity. Source completion is not deployment, and nothing in this plan has been executed.
 
 ## Authority
 
@@ -45,8 +47,8 @@ ZGTX reads HAL for website status only. ZGTX never writes to HAL-owned monitorin
 
 Each phase requires separate explicit owner authorization. Do not run ahead.
 
-1. Source v0.1 in this repository. No host impact.
-2. Verify source validation and accessibility. No host impact.
+1. Source v0.1 in this repository. No host impact. — complete.
+2. Verify source validation and accessibility. No host impact. — declared `npm run build` and `npm test` pass; no deployed surface exists to verify in a browser yet.
 3. Owner-approved first runtime on a private/localhost-bound host, if the owner wants one.
 4. Owner-approved Forge App Registry entry for `zgtx`.
 5. Owner-approved public exposure and routing under the Forge ID boundary.
@@ -72,3 +74,7 @@ Each phase requires separate explicit owner authorization. Do not run ahead.
 ## Change rule
 
 Runtime or host changes are made on a dedicated branch through a reviewed change, never by editing a live host to change source, and never as a side effect of ordinary source work.
+
+## Campaign note
+
+`zgtx-v010` C04 re-read this plan and changed nothing in it. The only runtime-adjacent files added during the campaign are `vite.config.js` and `scripts/build-identity.mjs`; they decide what version and commit the bundle declares and start no server, publish no image, and change no route. `tests/v0-1-scope.test.js` fails if a deployment, host, registry, or monitoring artifact ever appears in this repository.
