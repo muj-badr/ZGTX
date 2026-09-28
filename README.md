@@ -51,6 +51,15 @@ Truthful states only. When the endpoint is unconfigured, unreachable, slow, non-
 
 The Forge Events client binding is an assumed seam (`globalThis.ForgeEvents` or `globalThis.forge.events`, both exposing `on(topic, handler)`) because no Forge Core browser client contract is fixed yet. When no event bus is present, the on-demand read is the only path and nothing is invented.
 
+## Build identity
+
+Product version and build/commit identity are two separate facts, and both are visible in the shell's topbar and footer.
+
+- the product version is the single `version` in `package.json`, re-declared in `forge.app.yaml`, `FORGE_APP.md`, and this file;
+- the build commit resolves in order: an explicit `VITE_BUILD_COMMIT`, then the commit actually built (`git rev-parse --short HEAD`), then `GITHUB_SHA` for a git-less build, then the labelled placeholder `source`;
+- `scripts/build-identity.mjs` owns that resolution and `vite.config.js` injects the result as `VITE_APP_VERSION` / `VITE_BUILD_COMMIT` at build and dev time; `src/env.js` is the only place the shell reads build-time env;
+- an unidentified build says `dev` or `source`. ZGTX never displays a guessed commit, the same way it never displays a guessed website status.
+
 ## Repository layout
 
 | Path | Purpose |
@@ -61,12 +70,16 @@ The Forge Events client binding is an assumed seam (`globalThis.ForgeEvents` or 
 | `APP_IDENTITY.md` | Forge Design Contract v0.2 identity record (DRAFT) |
 | `DEPLOYMENT_PLAN.md` | source-only deployment plan; nothing deployed |
 | `docs/development/ACTIVE_CAMPAIGN.md` | active v0.1.0 campaign and Factory build packet |
+| `src/main.js` | the five-lane shell: Overview, Projects, Opportunities, Vision, Website |
+| `src/store.js` | ZGTX-owned company state only; never website status |
 | `src/hal-website-status.js` | HAL website-status adapter seam: config, normalization, on-demand read |
 | `src/website-lane.js` | Website lane and Overview website-health rendering with HAL provenance |
 | `src/env.js` | guarded runtime-env accessor for build identity and seam configuration |
-| `src/store.js` | ZGTX-owned company state only; never website status |
-| `tests/` | `node --test` coverage for the seam, the lane copy, the no-monitoring boundary, and a real-DOM shell run |
-| `.env.example` | documented HAL seam configuration |
+| `src/text.js` | shared escaping and date/age formatting |
+| `vite.config.js` | injects the product version and build commit into the bundle |
+| `scripts/build-identity.mjs` | resolves the product version and build commit honestly |
+| `tests/` | `node --test` coverage for the seam, the lane copy, the no-monitoring boundary, the v0.1 scope, and a real-DOM shell run |
+| `.env.example` | documented HAL seam and build-identity configuration |
 
 ## Development
 
@@ -80,7 +93,9 @@ npm test
 
 ## Status
 
-The v0.1.0 source is in progress: the five-lane app shell and company lanes landed in C02, and the HAL website-status consumption seam landed in C03. `docs/development/ACTIVE_CAMPAIGN.md` is the authoritative build packet. No runtime is deployed and no deployment, Caddy, registry, or host change is in scope for this campaign.
+The v0.1.0 source is complete and validated: the five-lane company shell and lanes landed in C02, the HAL website-status consumption seam landed in C03, and C04 wove the release, stamped honest build identity into the built surface, and re-ran validation. `docs/development/ACTIVE_CAMPAIGN.md` is the authoritative build packet and the campaign record.
+
+Two things are deliberately still open, both outside this source campaign and both needing explicit owner instruction: the real HAL website-status endpoint is not yet known, and nothing is deployed — no host, no route, and no Forge App Registry entry.
 
 ## Contributing
 
