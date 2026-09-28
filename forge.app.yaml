@@ -58,6 +58,23 @@ events:
   consumes:
     - hal.website.status
 
+integrations:
+  hal:
+    role: website-status-authority
+    access: read-only-projection
+    lane: Website
+    target: zigguratx.ca
+    read_endpoint_env: VITE_HAL_WEBSITE_STATUS_URL
+    read_timeout_env: VITE_HAL_WEBSITE_STATUS_TIMEOUT_MS
+    stale_after_env: VITE_HAL_WEBSITE_STATUS_STALE_MS
+    event_topic_env: VITE_HAL_WEBSITE_STATUS_EVENT
+    read_policy: on-demand-only
+    scheduler_in_zgtx: forbidden
+    probe_in_zgtx: forbidden
+    local_status_storage: none
+    credentials_in_client: forbidden
+    missing_signal_state: unavailable
+
 sparky:
   context: false
   tools: []

@@ -35,6 +35,14 @@ ZGTX owns its company-domain records and derived company state: company state, p
 
 HAL remains authoritative for zigguratx.ca website monitoring and status. ZGTX consumes HAL data as a read-only projection and MUST NOT create probes, schedulers, uptime polling, or a second source of website-health truth. A missing HAL signal must render as truthful unavailable/degraded state, never as fabricated healthy status.
 
+Concretely, in this repository:
+
+- the Website lane reads HAL through one adapter seam in `src/hal-website-status.js` and renders through `src/website-lane.js`;
+- the seam reads the configured HAL endpoint once per explicit user action, and optionally accepts a pushed `hal.website.status` Forge Event; it never schedules, repeats, retries on a timer, or runs in the background;
+- no website status is written to ZGTX state or any other local store;
+- a HAL status ZGTX cannot recognise, an answer for another host, a stale observation, and any transport failure all render as unavailable/unknown with the reason and the HAL provenance;
+- no HAL credential is embedded in the client; `VITE_*` values are public at build time, so a protected HAL surface must be fronted by Forge Core or an edge proxy.
+
 VITA remains authoritative for personal 9-to-5 job hunting and personal side-hustles. ZGTX MUST NOT read or write VITA state.
 
 Forge Core remains authoritative for Forge Identity, cross-app authorization, Forge Events/knowledge platform services, and Forge Coins.
