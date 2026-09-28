@@ -1,28 +1,29 @@
-import './styles.css';
+import {readBuildCommit, readRuntimeEnv} from './env.js';
+import {
+  halWebsiteStatusPending,
+  parseHalWebsiteStatusEvent,
+  readHalWebsiteStatus,
+  readHalWebsiteStatusConfig,
+} from './hal-website-status.js';
 import {VISION_CATEGORIES, loadState, newId, nowIso, saveState} from './store.js';
+import {esc, formatDate} from './text.js';
+import {websiteLane, websiteStatusCard} from './website-lane.js';
 
 const PRODUCT_VERSION = '0.1.0';
-const BUILD_COMMIT = import.meta.env.VITE_BUILD_COMMIT || 'dev';
+const BUILD_COMMIT = readBuildCommit();
 const LANES = ['Overview', 'Projects', 'Opportunities', 'Vision', 'Website'];
 
 let state = loadState();
 let activeLane = 'Overview';
 
+const halConfig = readHalWebsiteStatusConfig(readRuntimeEnv());
+let halStatus = {
+  pending: false,
+  requested: false,
+  projection: halWebsiteStatusPending({ config: halConfig }),
+};
+
 const app = document.querySelector('#app');
-
-function esc(value) {
-  return String(value ?? '')
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
-}
-
-function formatDate(value) {
-  if (!value) return 'Not recorded yet';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
-}
 
 function empty(label) {
   return `<p class="empty">${esc(label)}</p>`;
@@ -84,17 +85,7 @@ function overview() {
           ${opportunities.length ? opportunities.slice(0, 4).map(opportunityCard).join('') : empty('No ZigguratX company opportunities recorded.')}
         </section>
 
-        <section class="panel">
-          <h2>Website health</h2>
-          <div class="status-row">
-            <span class="status-dot" aria-hidden="true"></span>
-            <div>
-              <strong>Status unavailable</strong>
-              <p>HAL signal for zigguratx.ca is not connected yet.</p>
-            </div>
-          </div>
-          <p class="meta">Source of truth: HAL · no local monitoring</p>
-        </section>
+        ${websiteStatusCard(halStatus.projection, halConfig, {pending: halStatus.pending})}
 
         <section class="panel">
           <h2>Current priorities</h2>
@@ -229,27 +220,7 @@ function vision() {
 }
 
 function website() {
-  return `
-    <section class="page" aria-labelledby="website-title">
-      <div class="page-heading">
-        <div><p class="eyebrow">Read-only projection</p><h1 id="website-title">Website</h1></div>
-      </div>
-      <section class="panel website-state">
-        <div class="status-row">
-          <span class="status-dot" aria-hidden="true"></span>
-          <div>
-            <strong>zigguratx.ca status unavailable</strong>
-            <p>ZGTX does not run probes or uptime checks. HAL remains the website-health authority.</p>
-          </div>
-        </div>
-        <dl>
-          <div><dt>Source</dt><dd>HAL</dd></div>
-          <div><dt>Last observed</dt><dd>Not available</dd></div>
-          <div><dt>Provenance</dt><dd>HAL adapter seam lands in C03</dd></div>
-        </dl>
-      </section>
-    </section>
-  `;
+  return websiteLane(halStatus.projection, halConfig, {pending: halStatus.pending});
 }
 
 function content() {
@@ -286,7 +257,20 @@ function render() {
     button.addEventListener('click', () => {
       activeLane = button.dataset.lane;
       render();
+      if (activeLane === 'Website') void refreshHalStatus();
     });
+  });
+
+  app.querySelectorAll('[data-lane-jump]').forEach(button => {
+    button.addEventListener('click', () => {
+      activeLane = button.dataset.laneJump;
+      render();
+      if (activeLane === 'Website') void refreshHalStatus();
+    });
+  });
+
+  app.querySelector('[data-hal-refresh]')?.addEventListener('click', () => {
+    void refreshHalStatus();
   });
 
   app.querySelector('#company-form')?.addEventListener('submit', event => {
@@ -355,4 +339,40 @@ function render() {
   });
 }
 
+function editingField() {
+  const active = document.activeElement;
+  if (!active || !app.contains(active)) return false;
+  return ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName);
+}
+
+function applyHalProjection(projection) {
+  halStatus = { pending: false, requested: true, projection };
+  if (activeLane === 'Website' || !editingField()) render();
+}
+
+async function refreshHalStatus() {
+  if (halStatus.pending) return;
+  halStatus = { ...halStatus, pending: true };
+  render();
+  const projection = await readHalWebsiteStatus({ config: halConfig });
+  applyHalProjection(projection);
+}
+
+function forgeEventBus() {
+  return globalThis.ForgeEvents || globalThis.forge?.events || null;
+}
+
+function bindHalForgeEvents() {
+  const bus = forgeEventBus();
+  if (!bus || typeof bus.on !== 'function') return;
+  try {
+    bus.on(halConfig.event, event => {
+      applyHalProjection(parseHalWebsiteStatusEvent(event, { config: halConfig }));
+    });
+  } catch {
+    globalThis.console?.warn?.('ZGTX could not subscribe to the HAL website-status event; the on-demand HAL read still works.');
+  }
+}
+
+bindHalForgeEvents();
 render();

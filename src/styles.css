@@ -78,11 +78,28 @@ form button:hover { background: #214650; }
 
 .status-row { display: flex; gap: 12px; align-items: flex-start; }
 .status-row p { margin: 4px 0 0; color: var(--muted); }
+.status-sr-note { font-size: .78rem; }
 .status-dot { width: 10px; height: 10px; margin-top: 5px; border-radius: 50%; background: var(--danger-soft); flex: 0 0 auto; }
+.status-dot.up { background: #4fae7f; }
+.status-dot.degraded { background: var(--danger-soft); }
+.status-dot.down { background: #c9604f; }
+.status-dot.unknown, .status-dot.stale { background: var(--muted); }
 .website-state dl { display: grid; gap: 8px; margin: 20px 0 0; }
-.website-state dl div { display: grid; grid-template-columns: 130px 1fr; gap: 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+.website-state dl div { display: grid; grid-template-columns: 170px 1fr; gap: 12px; padding-top: 8px; border-top: 1px solid var(--line); }
 .website-state dt { color: var(--muted); }
 .website-state dd { margin: 0; }
+.missing { color: var(--danger-soft); }
+.ok-text { color: var(--signal-strong); }
+.website-state code, .panel code { word-break: break-all; font-size: .78rem; background: #0f151a; border: 1px solid var(--line); padding: 2px 5px; }
+.boundary-list { margin: 0; padding-left: 22px; color: var(--muted); }
+.boundary-list li { margin: 8px 0; line-height: 1.5; }
+.lane-actions { display: grid; gap: 8px; justify-items: end; max-width: 320px; }
+.lane-actions .meta { text-align: right; }
+.lane-actions button, .link-button { border: 1px solid #4f8590; background: #17343a; color: #eafcff; padding: 10px 14px; cursor: pointer; font-weight: 700; }
+.lane-actions button:hover:not(:disabled), .link-button:hover { background: #214650; }
+.lane-actions button:disabled { opacity: .65; cursor: progress; }
+.link-button { padding: 5px 9px; font-size: .76rem; font-weight: 650; }
+.panel-head .link-button { margin-left: auto; }
 
 footer { border-top: 1px solid var(--line); padding: 16px 0 22px; display: flex; justify-content: space-between; gap: 16px; color: var(--muted); font-size: .76rem; }
 
@@ -102,6 +119,14 @@ footer { border-top: 1px solid var(--line); padding: 16px 0 22px; display: flex;
   .brand-mark { background: #eef3f4; }
   form button { background: #d9f0f3; color: #153a40; }
   form button:hover { background: #c8e8ec; }
+  .status-dot.up { background: #1f7a4f; }
+  .status-dot.degraded { background: var(--danger-soft); }
+  .status-dot.down { background: #a53224; }
+  .status-dot.unknown, .status-dot.stale { background: var(--muted); }
+  .missing { color: var(--danger-soft); }
+  .website-state code, .panel code { background: #f1f5f6; }
+  .lane-actions button, .link-button { background: #d9f0f3; color: #153a40; border-color: #7fa9b0; }
+  .lane-actions button:hover:not(:disabled), .link-button:hover { background: #c8e8ec; }
 }
 
 @media (max-width: 760px) {
