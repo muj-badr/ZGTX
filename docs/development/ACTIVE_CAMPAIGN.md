@@ -6,7 +6,7 @@ REPOSITORY: muj-badr/Forge-ZGTX
 CAMPAIGN: zgtx-v010
 TARGET: v0.1.0 barebones functional launch
 STATUS: ACTIVE
-CURRENT STAGE: C01 — Repository foundation
+CURRENT STAGE: C01 — Repository foundation (artifacts present; Factory PR pending)
 LAST UPDATED: 2026-09-28
 
 ## Goal
@@ -25,6 +25,8 @@ This is a barebones functional v0.1.0 launch, not a CRM, accounting system, sale
 - **ZGTX MUST NOT absorb or duplicate:** VITA workflows, personal gigs/jobs, general task/productivity tracking, personal side-hustle management, or generic Forge responsibilities.
 
 If a future feature is ambiguous, default it out of ZGTX unless it is clearly a ZigguratX company/business concern.
+
+The same boundary is durable in `README.md`, `AGENTS.md`, and `FORGE_APP.md`. Later stages MUST NOT weaken it.
 
 ## Open Issue Triage
 
@@ -47,11 +49,11 @@ Control/blueprint issue #478 is the current Factory-facing live issue for this b
 
 ## Requirement Ledger
 
-- [ ] R01 — Create a new standalone Forge App repository target `muj-badr/Forge-ZGTX` using current Forge naming/identity conventions.
-- [ ] R02 — Stable app identity is `app_id: zgtx`; product name is **Forge ZGTX**.
-- [ ] R03 — Classify as a first-class Forge App: recommended `realm: core`, `category: productivity`, `forge_type: forge-app`, `type: native`.
-- [ ] R04 — Include required Forge App root files: `README.md`, `AGENTS.md`, `FORGE_APP.md`, `forge.app.yaml`, `APP_IDENTITY.md`, `DEPLOYMENT_PLAN.md`.
-- [ ] R05 — Keep ZGTX exclusively bounded to ZigguratX company/business work; explicitly exclude VITA personal job hunting and personal side-hustles.
+- [x] R01 — Create a new standalone Forge App repository target `muj-badr/Forge-ZGTX` using current Forge naming/identity conventions.
+- [x] R02 — Stable app identity is `app_id: zgtx`; product name is **Forge ZGTX**.
+- [x] R03 — Classify as a first-class Forge App: recommended `realm: core`, `category: productivity`, `forge_type: forge-app`, `type: native`.
+- [x] R04 — Include required Forge App root files: `README.md`, `AGENTS.md`, `FORGE_APP.md`, `forge.app.yaml`, `APP_IDENTITY.md`, `DEPLOYMENT_PLAN.md`.
+- [x] R05 — Keep ZGTX exclusively bounded to ZigguratX company/business work; explicitly exclude VITA personal job hunting and personal side-hustles.
 - [ ] R06 — Navigation exposes exactly `Overview | Projects | Opportunities | Vision | Website` for v0.1.
 - [ ] R07 — Overview shows concise company state, active ZigguratX projects, ZigguratX opportunities, zigguratx.ca website health summary, and current priorities.
 - [ ] R08 — Projects lane is a minimal ZigguratX-only projects/initiatives stream/list.
@@ -63,11 +65,13 @@ Control/blueprint issue #478 is the current Factory-facing live issue for this b
 - [ ] R14 — No CRM, accounting, invoicing, email automation, sales forecasting, AI lead scoring, giant business suite, generic productivity, or unrelated features.
 - [ ] R15 — Product version and build/commit identity are separated and visibly inspectable in the user-facing surface.
 - [ ] R16 — Minimal validation/build passes.
-- [ ] R17 — No live deployment, Caddy mutation, Forge registry mutation, or runtime host mutation in this campaign.
+- [x] R17 — No live deployment, Caddy mutation, Forge registry mutation, or runtime host mutation in this campaign.
+
+R01-R05 and R17 are satisfied by the C01 repository foundation. The full `FORGE_FACTORY_CAMPAIGN_V1` manifest below is the authoritative Factory packet and is left unmodified by workers.
 
 ## Stages
 
-- [>] C01 — Create Forge ZGTX repository foundation
+- [>] C01 — Create Forge ZGTX repository foundation (artifacts present; awaiting Factory PR/merge)
 - [ ] C02 — Build minimal v0.1 ZGTX app shell and data lanes
 - [ ] C03 — Add HAL website-status consumption seam
 - [ ] C04 — v0.1 weave, validation, and Factory PR
@@ -209,8 +213,19 @@ FORGE_FACTORY_CAMPAIGN_V1 -->
 
 STAGE: C01
 GOAL: Create the repository foundation and required Forge App artifacts.
-BRANCH: factory/zgtx-v010
+BRANCH: factory/job-483
 PR: pending Factory execution
+
+C01 ARTIFACTS PRESENT:
+- `README.md` — repository overview, ZGTX ownership, explicit VITA/general-Forge/HAL exclusions, layout table.
+- `AGENTS.md` — mandatory master Forge callback, identity locks, product boundary, source-change rule, deployment restraint.
+- `FORGE_APP.md` — first-class Forge App declaration, authority map, product scope, design and runtime posture.
+- `forge.app.yaml` — `app_id: zgtx`, name `Forge ZGTX`, `forge_contract: "0.2"`, `realm: core`, `category: productivity`, `forge_type: forge-app`, `type: native`, canonical `muj-badr/Forge-ZGTX`, `forge_master` callback to `muj-badr/The-Forge`, data authority map, `expose_version`/`expose_commit`.
+- `APP_IDENTITY.md` — Design Contract v0.2 identity record, status DRAFT, locked five-lane grammar, non-waivable accessibility.
+- `DEPLOYMENT_PLAN.md` — source-only plan; nothing deployed; phased owner-authorized deployment path.
+- `docs/development/ACTIVE_CAMPAIGN.md` — this campaign, kept current.
+
+NO IMPLEMENTATION: C01 is documentation and identity only. No `package.json`, app shell, or runtime exists yet by design; those belong to C02.
 
 ACCEPTANCE:
 - Factory accepts the campaign.
@@ -232,10 +247,11 @@ ACCEPTANCE:
 
 ## Deployment Plan Impact
 
-DEPLOYMENT PLAN REVIEW: NEEDED
+DEPLOYMENT PLAN REVIEW: DONE
 
-- components/runtime/build/update/host changes: source-only plan required before true v0.1.0 launch; no live deployment in this campaign.
-- `DEPLOYMENT_PLAN.md` update: C01 creates initial source-only deployment plan.
+- components/runtime/build/update/host changes: source-only plan; no live deployment in this campaign.
+- `DEPLOYMENT_PLAN.md`: created by C01 with a phased, owner-authorized path, ZGTX/HAL/Forge Core/VITA data-authority table, and no baked secrets.
+- Nothing in C01 authorizes a host, container, Caddy, registry, or deployment change.
 
 ## Blockers
 
@@ -250,7 +266,11 @@ DEPLOYMENT PLAN REVIEW: NEEDED
 ## Completed PRs / Evidence
 
 - Blueprint/control issue: https://github.com/muj-badr/The-Forge/issues/478
+- Factory job C01: https://github.com/muj-badr/The-Forge/issues/483
+- C01 local evidence: required Forge App artifacts present at repository root, `app_id: zgtx` and name `Forge ZGTX` declared in `forge.app.yaml`, and boundary text present in `README.md`, `AGENTS.md`, `FORGE_APP.md`, and this campaign.
 
 ## Next
 
-Submit this active campaign to Forge Factory using the canonical `FORGE_FACTORY_CAMPAIGN_SUBMIT_V1` intake path.
+C01 is complete in the working tree. Factory runs final declared validation and publishes the source change.
+
+Then C02: build the minimal v0.1 app shell with exactly `Overview | Projects | Opportunities | Vision | Website`, ZGTX-owned company/projects/opportunities/vision data, and separately inspectable version and build identity.

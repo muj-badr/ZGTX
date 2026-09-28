@@ -1,0 +1,91 @@
+forge_contract: "0.2"
+
+app:
+  app_id: zgtx
+  name: Forge ZGTX
+  version: 0.1.0
+  type: native
+  realm: core
+  category: productivity
+  forge_type: forge-app
+  description: ZigguratX company and business lane for company state, projects, opportunities, vision, and zigguratx.ca website status
+
+repository:
+  canonical: muj-badr/Forge-ZGTX
+
+forge_master:
+  repository: muj-badr/The-Forge
+  agent_rules: AGENTS.md
+  constitution: docs/constitution/FORGE_CONSTITUTION_v0.2.md
+  contracts: docs/contracts/README.md
+  registry: registry/apps.yaml
+  factory: factory/AGENTS.md
+
+lifecycle:
+  status: experimental
+
+routes:
+  primary: /zgtx
+  status: reserved-not-deployed
+
+access:
+  exposure: protected
+  authentication: forge-id
+
+identity:
+  required: true
+  contract: "0.1"
+  status: planned
+
+permissions:
+  - zgtx.view
+  - zgtx.manage
+  - zgtx.projects.manage
+  - zgtx.opportunities.manage
+  - zgtx.vision.manage
+
+surfaces:
+  web:
+    enabled: true
+  ios:
+    mode: planned
+  home:
+    launcher: true
+    widget: false
+
+events:
+  produces: []
+  consumes:
+    - hal.website.status
+
+sparky:
+  context: false
+  tools: []
+
+design:
+  contract: "0.2"
+  identity_file: ./APP_IDENTITY.md
+  identity_status: DRAFT
+  registry_adoption: pending-verification
+
+runtime:
+  class: static-web
+  registration: optional
+  deployment: none
+
+data:
+  authority: zgtx-local
+  migration_policy: preserve
+  authorities:
+    company_state: zgtx
+    projects: zgtx
+    opportunities: zgtx
+    vision: zgtx
+    website_status: hal
+
+health:
+  endpoint: /api/health
+
+build:
+  expose_version: true
+  expose_commit: true
