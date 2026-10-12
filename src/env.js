@@ -1,4 +1,4 @@
-const FALLBACK_PRODUCT_VERSION = '0.1.0';
+const FALLBACK_PRODUCT_VERSION = '0.2.0';
 const FALLBACK_BUILD_COMMIT = 'dev';
 
 export function readRuntimeEnv() {

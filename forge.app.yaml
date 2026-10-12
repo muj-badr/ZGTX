@@ -1,108 +1,79 @@
 forge_contract: "0.2"
-
 app:
   app_id: zgtx
   name: Forge ZGTX
-  version: 0.1.0
+  version: 0.2.0
   type: native
   realm: core
-  category: productivity
+  category: research-company
   forge_type: forge-app
-  description: ZigguratX company and business lane for company state, projects, opportunities, vision, and zigguratx.ca website status
-
+  description: Private scientific R&D and ZigguratX startup execution workbench
 repository:
   canonical: muj-badr/Forge-ZGTX
-
-forge_master:
-  repository: muj-badr/The-Forge
-  agent_rules: AGENTS.md
-  constitution: docs/constitution/FORGE_CONSTITUTION_v0.2.md
-  contracts: docs/contracts/README.md
-  registry: registry/apps.yaml
-  factory: factory/AGENTS.md
-
 lifecycle:
   status: experimental
-
 routes:
   primary: /zgtx
   status: reserved-not-deployed
-
 access:
   exposure: protected
-  authentication: forge-id
-
+  authentication: forge-id-proxy
 identity:
   required: true
   contract: "0.1"
-  status: planned
-
+  backend_policy: fail-closed
 permissions:
   - zgtx.view
   - zgtx.manage
-  - zgtx.projects.manage
-  - zgtx.opportunities.manage
-  - zgtx.vision.manage
-
 surfaces:
   web:
     enabled: true
-  ios:
-    mode: planned
-  home:
-    launcher: true
-    widget: false
-
 events:
   produces: []
   consumes:
     - hal.website.status
-
 integrations:
   hal:
     role: website-status-authority
-    access: read-only-projection
-    lane: Website
-    target: zigguratx.ca
+    access: read-only-on-demand
     read_endpoint_env: VITE_HAL_WEBSITE_STATUS_URL
-    read_timeout_env: VITE_HAL_WEBSITE_STATUS_TIMEOUT_MS
-    stale_after_env: VITE_HAL_WEBSITE_STATUS_STALE_MS
-    event_topic_env: VITE_HAL_WEBSITE_STATUS_EVENT
-    read_policy: on-demand-only
     scheduler_in_zgtx: forbidden
     probe_in_zgtx: forbidden
     local_status_storage: none
-    credentials_in_client: forbidden
     missing_signal_state: unavailable
-
-sparky:
-  context: false
-  tools: []
-
+  zotero:
+    access: server-side-on-demand
+    secrets_in_client: forbidden
+  vox:
+    access: declared-interface-only
+  flow:
+    access: declared-interface-only
+  scientific_discovery:
+    source: Europe PMC
+    access: on-demand
 design:
   contract: "0.2"
-  identity_file: ./APP_IDENTITY.md
-  identity_status: DRAFT
-  registry_adoption: pending-verification
-
+  direction: docs/design/FRONTIER_APPROVED.md
+  identity_status: OWNER_APPROVED_DIRECTION
 runtime:
-  class: static-web
+  class: node-static-api-sqlite
   registration: optional
   deployment: none
-
 data:
-  authority: zgtx-local
-  migration_policy: preserve
+  authority: zgtx-owner-scoped
+  migration_policy: preserve-v0.1-browser-records
   authorities:
-    company_state: zgtx
-    projects: zgtx
-    opportunities: zgtx
-    vision: zgtx
+    missions: zgtx
+    notes_evidence_linkage: zgtx
+    funding_applications: zgtx
+    company_opportunities_proposals: zgtx
+    settings: zgtx
+    identity_authorization: forge-core
     website_status: hal
-
+    mail: vox
+    tasks: flow
 health:
   endpoint: /api/health
-
 build:
   expose_version: true
   expose_commit: true
