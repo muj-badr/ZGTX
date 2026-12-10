@@ -1,0 +1,24 @@
+[Unit]
+Description=Forge ZGTX Science Workbench
+After=network.target
+
+[Service]
+Type=exec
+WorkingDirectory=%h/ForgeDeployments/Forge-ZGTX
+Environment=ZGTX_DATA_ROOT=%h/ForgeData/zgtx
+Environment=ZGTX_HOST=127.0.0.1
+Environment=ZGTX_PORT=19380
+EnvironmentFile=-%h/ForgeData/zgtx/zgtx.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=TZ=America/Toronto
+ExecStart=/usr/bin/python3 -B server.py
+UMask=0077
+NoNewPrivileges=true
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=20
+StandardOutput=append:%h/ForgeLogs/forge-zgtx.log
+StandardError=inherit
+
+[Install]
+WantedBy=default.target
