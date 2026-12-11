@@ -1,0 +1,836 @@
+/* ZGTX — Codex Client */
+(() => {
+  'use strict';
+
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  let state = null;
+  let activeMissionId = null;
+  let activeTab = 'desk';
+  let molIdx = 0;
+  let receiptIdx = 0;
+  let settingsPane = 'appearance';
+  let theme = 'auto';
+  let epmcResults = [];
+  let chemblResults = [];
+  const extraTabs = [];
+
+  const SVG_MOLS = {
+    CHEMBL1229517: `<svg class="mol-svg" viewBox="0 0 356 148" role="img" aria-label="Vemurafenib skeletal diagram"><g stroke="var(--ink)" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><polygon points="94,54 120,39 146,54 146,84 120,99 94,84"/><polygon points="146,54 174,46 190,69 174,92 146,84"/><line x1="94" y1="69" x2="68" y2="69"/><polygon points="68,69 55,47 30,47 17,69 30,91 55,91"/><line x1="30" y1="47" x2="21" y2="33"/><line x1="190" y1="69" x2="216" y2="56"/><line x1="214" y1="56" x2="214" y2="34" stroke="var(--ruby)"/><line x1="218" y1="56" x2="218" y2="34" stroke="var(--ruby)"/><line x1="216" y1="56" x2="240" y2="69"/><polygon points="240,69 264,55 288,69 288,97 264,111 240,97"/><line x1="264" y1="55" x2="264" y2="41"/><line x1="264" y1="111" x2="264" y2="124"/><line x1="288" y1="83" x2="306" y2="83" stroke="var(--copper)"/><line x1="100" y1="58" x2="120" y2="47" stroke="var(--acc)"/><line x1="139" y1="58" x2="139" y2="80" stroke="var(--acc)"/><line x1="246" y1="73" x2="264" y2="62" stroke="var(--acc)"/><line x1="282" y1="73" x2="282" y2="93" stroke="var(--acc)"/></g><g font-family="IBM Plex Mono, monospace" font-size="11" font-weight="600"><text x="8" y="29" fill="var(--ok)">Cl</text><text x="212" y="28" fill="var(--ruby)">O</text><text x="260" y="36" fill="var(--acc)">F</text><text x="260" y="137" fill="var(--acc)">F</text><text x="310" y="87" fill="var(--copper)">SO2Pr</text><text x="158" y="108" fill="var(--acc)">NH</text></g></svg>`,
+    CHEMBL2103875: `<svg class="mol-svg" viewBox="0 0 356 148" role="img" aria-label="Trametinib skeletal diagram"><g stroke="var(--ink)" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><polygon points="106,48 136,34 166,48 166,82 136,96 106,82"/><polygon points="166,48 196,34 226,48 226,82 196,96 166,82"/><line x1="106" y1="65" x2="80" y2="65"/><polygon points="80,65 56,50 56,80"/><line x1="226" y1="65" x2="252" y2="65"/><polygon points="252,65 266,43 292,43 306,65 292,87 266,87"/><line x1="292" y1="43" x2="304" y2="30"/><line x1="292" y1="87" x2="304" y2="100"/><line x1="136" y1="96" x2="136" y2="120"/><line x1="136" y1="120" x2="164" y2="128"/><line x1="114" y1="53" x2="136" y2="42" stroke="var(--acc)"/><line x1="259" y1="65" x2="270" y2="49" stroke="var(--acc)"/><line x1="288" y1="49" x2="298" y2="65" stroke="var(--acc)"/></g><g font-family="IBM Plex Mono, monospace" font-size="11" font-weight="600"><text x="192" y="26" fill="var(--ruby)">O</text><text x="192" y="112" fill="var(--ruby)">O</text><text x="307" y="29" fill="var(--copper)">I</text><text x="307" y="109" fill="var(--acc)">F</text><text x="170" y="132" fill="var(--acc)">NHAc</text></g></svg>`,
+    CHEMBL1232461: `<svg class="mol-svg" viewBox="0 0 356 148" role="img" aria-label="Dichloroacetate skeletal diagram"><g stroke="var(--ink)" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"><line x1="90" y1="44" x2="148" y2="76"/><line x1="90" y1="108" x2="148" y2="76"/><line x1="148" y1="76" x2="214" y2="76"/><line x1="214" y1="76" x2="246" y2="40" stroke="var(--ruby)"/><line x1="208" y1="72" x2="240" y2="36" stroke="var(--ruby)"/><line x1="214" y1="76" x2="256" y2="106"/></g><g font-family="IBM Plex Mono, monospace" font-size="14" font-weight="600"><text x="64" y="47" fill="var(--ok)">Cl</text><text x="64" y="114" fill="var(--ok)">Cl</text><text x="140" y="66" fill="var(--ink3)" font-size="11">CH</text><text x="250" y="40" fill="var(--ruby)">O</text><text x="261" y="113" fill="var(--ruby)">OH</text></g></svg>`
+  };
+
+  function genericMolSvg(item) {
+    return `<svg class="mol-svg" viewBox="0 0 356 148" role="img" aria-label="${esc(item.compound)}">
+      <polygon points="148,40 184,22 220,40 220,82 184,100 148,82" fill="none" stroke="var(--acc)" stroke-width="2"/>
+      <text x="184" y="65" text-anchor="middle" fill="var(--ink)" font-family="IBM Plex Mono, monospace" font-size="13" font-weight="600">${esc(item.formula || item.chembl_id || item.compound)}</text>
+      <text x="184" y="128" text-anchor="middle" fill="var(--ink3)" font-family="IBM Plex Mono, monospace" font-size="11">${esc(item.assay_id || 'ChEMBL')}</text>
+    </svg>`;
+  }
+
+  function applyTheme(t) {
+    theme = t;
+    if (t === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+    else if (t === 'light') document.documentElement.setAttribute('data-theme', 'light');
+    else document.documentElement.removeAttribute('data-theme');
+    try { localStorage.setItem('zgtx.theme', t); } catch {}
+  }
+  try { applyTheme(localStorage.getItem('zgtx.theme') || 'auto'); } catch {}
+
+  const dateEl = $('#date');
+  if (dateEl) dateEl.textContent = new Date().toLocaleDateString('en-CA', { weekday: 'long', month: 'long', day: 'numeric' });
+
+  let toastTimer = null;
+  function toast(msg) {
+    const el = $('#toast');
+    el.textContent = msg;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.hidden = true; }, 3200);
+  }
+
+  async function api(url, opts) {
+    const res = await fetch(url, Object.assign({ credentials: 'same-origin', cache: 'no-store' }, opts || {}));
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401 && data.login) { location.href = data.login; }
+    if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+    return data;
+  }
+
+  function registerTab(tab) {
+    if (!tab || !tab.id || typeof tab.render !== 'function') return;
+    const i = extraTabs.findIndex(t => t.id === tab.id);
+    if (i >= 0) extraTabs[i] = tab; else extraTabs.push(tab);
+    if (state) render();
+  }
+  window.ZGTX = { registerTab, api, esc, toast, showModal, closeModal, refresh: () => refresh() };
+
+  async function loadMe() {
+    try {
+      const me = await api('/api/me');
+      document.querySelectorAll('[data-zgtx-name]').forEach(el => { el.textContent = me.name || ''; });
+      document.querySelectorAll('[data-zgtx-initial]').forEach(el => { el.textContent = (me.name || '?').trim().charAt(0).toUpperCase(); });
+      const so = $('#miSignOut');
+      if (so && me.logout) { so.href = me.logout; so.hidden = false; }
+    } catch {}
+  }
+
+  async function refresh() {
+    state = await api('/api/state');
+    if (!activeMissionId || !state.missions.some(m => m.id === activeMissionId)) {
+      activeMissionId = state.missions[0]?.id || null;
+    }
+    render();
+  }
+
+  const getM = () => state?.missions?.find(m => m.id === activeMissionId) || null;
+
+  function renderArtifacts(m) {
+    const phList = state.pharmacology || [];
+    const ph = phList[Math.min(molIdx, Math.max(0, phList.length - 1))];
+    const revCount = m.claims.filter(c => c.review_status === 'owner_reviewed' && !c.stale).length;
+    const unrevCount = m.claims.length - revCount;
+    const tiltDeg = Math.max(-14, Math.min(14, (unrevCount - revCount) * 7));
+    const runs = m.runs || [];
+    const rec = runs[Math.min(receiptIdx, Math.max(0, runs.length - 1))];
+    const recCls = !rec ? 'warn' : (rec.gate_status === 'PASS' ? 'pass' : (rec.gate_status.startsWith('FAIL') ? 'fail' : 'warn'));
+
+    return `
+      <section class="desk-stage">
+        <article class="mol-slide">
+          <div class="art-head">
+            <h2>Pharmacology Slide</h2>
+            <span class="mono" style="font-size:11.5px;color:var(--ink3)">${ph ? esc(ph.chembl_id || 'ChEMBL') : 'No assays yet'}</span>
+          </div>
+          ${ph ? `
+            <div class="mol-switch" role="tablist" aria-label="Select compound">
+              ${phList.slice(0, 4).map((item, i) => `<button class="mol-btn ${i === molIdx ? 'active' : ''}" data-mol="${i}">${esc(item.compound)}</button>`).join('')}
+            </div>
+            <div class="mol-canvas">${SVG_MOLS[ph.chembl_id] || genericMolSvg(ph)}</div>
+            <div class="ruler">
+              <div style="display:flex;justify-content:space-between;font-size:12px;gap:8px;flex-wrap:wrap">
+                <strong class="mono">${esc(ph.activity_type)} ${esc(ph.relation)} ${esc(ph.value)} ${esc(ph.units)}</strong>
+                <span class="mono ${ph.pk_ceiling_ok ? 'st-ok' : 'st-fail'}">${ph.pk_ceiling_ok ? 'In plasma range' : 'Above PK ceiling'}</span>
+              </div>
+              <div class="ruler-bar" aria-label="Log potency vs plasma ceiling">
+                <div class="ruler-zone"></div>
+                <div class="ruler-pin" style="left:${Math.max(4, Math.min(96, ph.ruler_pct || 30))}%;background:${ph.pk_ceiling_ok ? 'var(--acc)' : 'var(--ruby)'}"></div>
+              </div>
+              <div class="ruler-ticks mono"><span>0.1 nM</span><span>100 nM</span><span>10 µM (PK cap)</span><span>50 mM</span></div>
+              <span class="td-sub">${esc(ph.note || ph.target)}</span>
+            </div>
+          ` : `<p class="sub">Query ChEMBL under Runs &amp; Data to pin measured assays.</p>`}
+        </article>
+
+        <article class="balance-card">
+          <div class="art-head">
+            <h2>Evidence Balance</h2>
+            <span class="mono ${unrevCount === 0 ? 'st-ok' : 'st-warn'}">${revCount} reviewed · ${unrevCount} open</span>
+          </div>
+          <svg class="bal-svg" viewBox="0 0 360 154" role="img" aria-label="Analytical balance showing reviewed versus open claims">
+            <line x1="180" y1="42" x2="180" y2="136" stroke="var(--ink)" stroke-width="2.5"/>
+            <polygon points="154,136 206,136 196,144 164,144" fill="var(--ink)"/>
+            <circle cx="180" cy="52" r="5" fill="var(--acc)"/>
+            <g class="bal-beam" style="transform: rotate(${tiltDeg}deg)">
+              <line x1="68" y1="52" x2="292" y2="52" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round"/>
+              <line x1="78" y1="52" x2="58" y2="96" stroke="var(--ink3)" stroke-width="1.4"/>
+              <line x1="78" y1="52" x2="98" y2="96" stroke="var(--ink3)" stroke-width="1.4"/>
+              <path d="M 48 96 Q 78 112 108 96 Z" fill="var(--ok-soft)" stroke="var(--ok)" stroke-width="1.8"/>
+              <text x="78" y="92" text-anchor="middle" fill="var(--ok)" font-size="12" font-weight="600" font-family="IBM Plex Mono, monospace">${revCount}</text>
+              <text x="78" y="122" text-anchor="middle" fill="var(--ink2)" font-size="11" font-family="IBM Plex Sans, sans-serif">Reviewed</text>
+              <line x1="282" y1="52" x2="262" y2="96" stroke="var(--ink3)" stroke-width="1.4"/>
+              <line x1="282" y1="52" x2="302" y2="96" stroke="var(--ink3)" stroke-width="1.4"/>
+              <path d="M 252 96 Q 282 112 312 96 Z" fill="var(--copper-soft)" stroke="var(--copper)" stroke-width="1.8"/>
+              <text x="282" y="92" text-anchor="middle" fill="var(--copper)" font-size="12" font-weight="600" font-family="IBM Plex Mono, monospace">${unrevCount}</text>
+              <text x="282" y="122" text-anchor="middle" fill="var(--ink2)" font-size="11" font-family="IBM Plex Sans, sans-serif">Unreviewed / Stale</text>
+            </g>
+          </svg>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn pri" id="btnAddClaimDesk">Add claim</button>
+            <button class="btn" id="btnFlagStaleDesk">Flag source updated</button>
+          </div>
+        </article>
+
+        <article class="receipt-slip">
+          <div class="rec-head mono">
+            <strong>RUN RECEIPT</strong>
+            <span>${rec ? esc(rec.id.toUpperCase()) : 'NONE YET'}</span>
+          </div>
+          ${rec ? `
+            <div class="rec-lines mono">
+              <div class="rec-row"><span>HOST</span><span>${esc(rec.host)}</span></div>
+              <div class="rec-row"><span>SCRIPT</span><span>${esc(rec.script.split(' ')[0])}</span></div>
+              <div class="rec-row"><span>COMMIT</span><span>${esc(rec.git_commit || 'local')}</span></div>
+              <div class="rec-row"><span>ENV</span><span>${esc(rec.env_lock || 'py3')}</span></div>
+              <div class="rec-row"><span>PEAK RAM</span><span>${esc(rec.peak_ram_mb)} MB</span></div>
+              <div class="rec-row"><span>PROTO SHA</span><span>${esc((m.protocol_sha256 || '').slice(0, 10))}</span></div>
+            </div>
+            <div class="rec-verdict mono ${recCls}">GATE · ${esc(rec.gate_status)}</div>
+            <p class="sub" style="font-size:12.5px">${esc(rec.summary)}</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              ${runs.length > 1 ? `<button class="btn ${recCls === 'fail' ? 'ruby' : ''}" id="btnNextReceipt">Next receipt (${(receiptIdx % runs.length) + 1}/${runs.length})</button>` : ''}
+            </div>
+          ` : `<p class="sub">No runs recorded yet. Run <code>zgtx run ${esc(m.id)} -- &lt;command&gt;</code>.</p>`}
+        </article>
+      </section>
+    `;
+  }
+
+  function reviewTag(x) {
+    if (x.review_status === 'ai_suggestion') return `<span class="st-warn mono">Draft by ${esc(x.author)}</span>`;
+    if (x.review_status === 'agent_entry') return `<span class="st-warn mono">Entered by ${esc(x.author)} · not reviewed</span>`;
+    return '';
+  }
+
+  function renderTabBody(m) {
+    if (activeTab === 'desk') {
+      return `
+        ${renderArtifacts(m)}
+        <section class="two-col">
+          <div>
+            <div class="sec-head">
+              <h2>Resume &amp; Feasibility Gates</h2>
+              <button class="btn" id="btnAddDecision">Log decision</button>
+            </div>
+            <div class="row-item">
+              <div class="row-top"><strong>${esc(m.next_action || 'Set next step')}</strong><span class="st-ok mono">Next step</span></div>
+              <p class="sub">${esc(m.last_decision || 'No decision logged yet.')}</p>
+            </div>
+            ${m.gates.map(g => `
+              <div class="row-item">
+                <div class="row-top">
+                  <strong><span class="mono">${esc(g.code)}</span> · ${esc(g.name)}</strong>
+                  <span class="mono ${g.state === 'pass' ? 'st-ok' : g.state === 'fail' ? 'st-fail' : g.state === 'in-progress' ? 'st-warn' : 'meta'}">${esc(g.state)}</span>
+                </div>
+                <p class="sub">${esc(g.detail)}</p>
+              </div>
+            `).join('')}
+          </div>
+          <div>
+            <div class="sec-head">
+              <h2>Idea Incubator</h2>
+              <button class="btn" id="btnAddIdea">New idea</button>
+            </div>
+            ${m.ideas.length === 0 ? '<p class="sub">No ideas yet.</p>' : m.ideas.map(i => `
+              <div class="row-item">
+                <div class="row-top">
+                  <strong>${esc(i.title)}</strong>
+                  <select class="mono" data-idea-stage="${i.id}" aria-label="Idea stage" style="min-height:32px;padding:2px 8px;border-radius:7px;border:1px solid var(--edge);background:var(--sheet-2);font-size:12px">
+                    ${['Seed', 'Exploring', 'Developing', 'Proposal Ready', 'Active Research', 'Hold', 'Archived'].map(st => `<option value="${st}" ${i.stage === st ? 'selected' : ''}>${st}</option>`).join('')}
+                  </select>
+                </div>
+                <p class="sub">${esc(i.rationale)}${i.archive_reason ? ` — Archive note: ${esc(i.archive_reason)}` : ''}</p>
+              </div>
+            `).join('')}
+          </div>
+        </section>
+      `;
+    }
+
+    if (activeTab === 'claims') {
+      return `
+        <section>
+          <div class="sec-head">
+            <h2>Claims, Counterpoints &amp; Provenance</h2>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn" id="btnFlagStaleTab">Flag source updated</button>
+              <button class="btn pri" id="btnAddClaimTab">New claim</button>
+            </div>
+          </div>
+          ${m.claims.length === 0 ? '<p class="sub">No claims recorded yet.</p>' : m.claims.map(c => `
+            <article class="row-item ${c.stale ? 'is-stale' : ''}">
+              <div class="row-top">
+                <strong style="font-family:var(--serif);font-size:19px;font-weight:500">${esc(c.statement)}</strong>
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                  ${reviewTag(c)}
+                  ${c.review_status === 'ai_suggestion' || c.review_status === 'agent_entry'
+                    ? `<button class="btn pri" data-promote="${c.id}">Approve</button>`
+                    : '<span class="st-ok mono">Owner-reviewed</span>'}
+                  ${c.stale ? `<button class="btn" data-clear-stale="${c.id}">Mark re-checked</button>` : ''}
+                </div>
+              </div>
+              <div class="meta">
+                <span>${esc(c.category)}</span><span>·</span>
+                <span>${esc(c.source_title || 'Unlinked source')}</span><span>·</span>
+                <span class="mono">${esc(c.reading_scope)}</span><span>·</span>
+                <span>By ${esc(c.author)}</span>
+                ${c.zotero_key ? `<a class="zlink mono" href="zotero://select/library/items/${esc(c.zotero_key)}">Zotero:${esc(c.zotero_key)} ↗</a>` : ''}
+                ${c.stale ? `<span class="st-fail mono">STALE: ${esc(c.stale_reason || 'Needs review')}</span>` : ''}
+              </div>
+              <div class="two-col" style="gap:16px;padding-top:4px">
+                <p class="sub"><strong>Counterpoint:</strong> ${esc(c.counterpoint || 'None recorded yet')}</p>
+                <p class="sub"><strong>Limitations:</strong> ${esc(c.limitations || 'None recorded yet')}</p>
+              </div>
+            </article>
+          `).join('')}
+        </section>
+
+        <section style="margin-top:24px">
+          <div class="sec-head">
+            <h2>Decision Log</h2>
+            <button class="btn" id="btnAddDecision2">Log decision</button>
+          </div>
+          ${m.decisions.length === 0 ? '<p class="sub">No decisions yet.</p>' : m.decisions.map(d => `
+            <div class="row-item">
+              <div class="row-top"><strong>${esc(d.title)}</strong>
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                  ${reviewTag(d)}
+                  ${d.review_status === 'ai_suggestion' || d.review_status === 'agent_entry' ? `<button class="btn pri" data-approve-decision="${d.id}">Approve</button>` : ''}
+                  <span class="mono meta">${esc(d.date)} · ${esc(d.author)}</span>
+                </div>
+              </div>
+              <p class="sub">${esc(d.rationale)}</p>
+              ${d.alternatives ? `<span class="td-sub">Alternatives: ${esc(d.alternatives)}</span>` : ''}
+            </div>
+          `).join('')}
+        </section>
+
+        <section style="margin-top:24px">
+          <div class="sec-head"><h2>Europe PMC Live Lookup</h2><span class="mono meta">On-demand metadata</span></div>
+          <form class="search-bar" id="epmcForm">
+            <input id="epmcQ" placeholder="Search PMID, DOI, or topic (e.g. BRAF inhibitor resistance melanoma)" aria-label="Search Europe PMC">
+            <button class="btn pri" type="submit">Search Europe PMC</button>
+          </form>
+          ${epmcResults.map((r, i) => `
+            <div class="row-item">
+              <div class="row-top">
+                <strong>${esc(r.title)}</strong>
+                <button class="btn" data-add-epmc="${i}">Add to intake</button>
+              </div>
+              <div class="meta"><span>${esc(r.source_type)}</span><span>·</span><span>${esc(r.venue)} (${esc(r.year)})</span><span>·</span><span class="mono">${esc(r.doi || r.pmid)}</span>${r.url ? `<a class="zlink" href="${esc(r.url)}" target="_blank" rel="noreferrer">Open ↗</a>` : ''}</div>
+            </div>
+          `).join('')}
+        </section>
+      `;
+    }
+
+    if (activeTab === 'compute') {
+      return `
+        <section>
+          <div class="sec-head"><h2>Run receipts</h2><span class="mono meta">Recorded with <code>zgtx run</code></span></div>
+          ${m.runs.length === 0 ? '<p class="sub">No runs recorded yet.</p>' : `
+            <div class="tbl-wrap">
+              <table class="data">
+                <thead><tr><th>Run</th><th>Script</th><th>Commit / Env</th><th>Gate</th><th>Summary</th></tr></thead>
+                <tbody>
+                  ${m.runs.map(r => `
+                    <tr>
+                      <td class="mono">${esc(r.id)}<span class="td-sub">${esc((r.ran_at || '').replace('T', ' ').slice(0, 16))}</span></td>
+                      <td class="mono">${esc(r.script)}<span class="td-sub">${esc(r.tool)} · ${esc(r.peak_ram_mb)} MB</span></td>
+                      <td class="mono">${esc(r.git_commit)}<span class="td-sub">${esc(r.env_lock)}</span></td>
+                      <td class="mono ${r.gate_status === 'PASS' ? 'st-ok' : r.gate_status.startsWith('FAIL') ? 'st-fail' : 'st-warn'}">${esc(r.gate_status)}</td>
+                      <td>${esc(r.summary)}${(r.inputs || []).length ? `<span class="td-sub mono">In: ${r.inputs.map(esc).join(' · ')}</span>` : ''}<span class="td-sub mono">${(r.outputs || []).length ? 'Out: ' : ''}${(r.outputs || []).map(esc).join(' · ')}</span></td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          `}
+        </section>
+
+        <section style="margin-top:22px">
+          <div class="sec-head"><h2>Datasets</h2><span class="mono meta">Raw files stay where they are; only hashes are stored</span></div>
+          ${m.datasets.length === 0 ? '<p class="sub">No datasets registered.</p>' : `
+            <div class="tbl-wrap">
+              <table class="data">
+                <thead><tr><th>Dataset</th><th>Hash / Commit</th><th>Biological Unit</th><th>License &amp; Boundary</th></tr></thead>
+                <tbody>
+                  ${m.datasets.map(ds => `
+                    <tr>
+                      <td><strong>${esc(ds.name)}</strong><span class="td-sub mono">${esc(ds.location)}</span></td>
+                      <td class="mono">${esc(ds.sha256)}<span class="td-sub">${esc(ds.commit_ref)}</span></td>
+                      <td>${esc(ds.biological_unit)}</td>
+                      <td>${esc(ds.license_note)}<span class="td-sub">${esc(ds.warning)}</span></td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          `}
+        </section>
+
+        <section style="margin-top:22px">
+          <div class="sec-head"><h2>ChEMBL Pharmacology Assays</h2><span class="mono meta">Units, assay ID &amp; organism preserved</span></div>
+          <form class="search-bar" id="chemblForm">
+            <input id="chemblQ" placeholder="Search compound on live ChEMBL (e.g. vemurafenib, trametinib, dichloroacetate)" aria-label="Search ChEMBL">
+            <button class="btn pri" type="submit">Query ChEMBL</button>
+          </form>
+          ${chemblResults.length ? `
+            <div class="tbl-wrap" style="margin-bottom:16px">
+              <table class="data">
+                <thead><tr><th>Compound</th><th>Target &amp; Organism</th><th>Assay</th><th>Measurement</th><th></th></tr></thead>
+                <tbody>
+                  ${chemblResults.map((a, i) => `
+                    <tr>
+                      <td><strong>${esc(a.compound)}</strong><span class="td-sub mono">${esc(a.chembl_id)}</span></td>
+                      <td>${esc(a.target)}<span class="td-sub">${esc(a.organism)}</span></td>
+                      <td class="mono">${esc(a.assay_id)}</td>
+                      <td class="mono st-ok">${esc(a.activity_type)} ${esc(a.relation)} ${esc(a.value)} ${esc(a.units)}</td>
+                      <td><button class="btn" data-save-chembl="${i}">Save</button></td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          ` : ''}
+          <div class="tbl-wrap">
+            <table class="data">
+              <thead><tr><th>Compound</th><th>Target &amp; Organism</th><th>Assay</th><th>Measurement</th><th>Note</th></tr></thead>
+              <tbody>
+                ${(state.pharmacology || []).map(p => `
+                  <tr>
+                    <td><strong>${esc(p.compound)}</strong><span class="td-sub mono">${esc(p.chembl_id)}</span></td>
+                    <td>${esc(p.target)}<span class="td-sub">${esc(p.organism)}</span></td>
+                    <td class="mono">${esc(p.assay_id)}<span class="td-sub">${esc(p.source_doc)}</span></td>
+                    <td class="mono ${p.pk_ceiling_ok ? 'st-ok' : 'st-fail'}">${esc(p.activity_type)} ${esc(p.relation)} ${esc(p.value)} ${esc(p.units)}</td>
+                    <td>${esc(p.note)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      `;
+    }
+
+    if (activeTab === 'intake') {
+      const visible = (state.intake || []).filter(i => i.state !== 'dismissed');
+      return `
+        <section>
+          <div class="sec-head">
+            <h2>Curated Intelligence</h2>
+            <span class="mono meta">${visible.length} signals · ${(state.zotero?.count || 0)} Zotero items indexed</span>
+          </div>
+          ${visible.length === 0 ? '<p class="sub">Inbox clear.</p>' : visible.map(s => `
+            <article class="row-item">
+              <div class="row-top">
+                <strong style="font-family:var(--serif);font-size:19px;font-weight:500">${esc(s.title)}</strong>
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                  ${s.state === 'attached' ? '<span class="st-ok mono">Attached</span>' : `<button class="btn pri" data-sig-act="attached" data-sig-id="${s.id}">Attach</button>`}
+                  <button class="btn" data-sig-act="held" data-sig-id="${s.id}">${s.state === 'held' ? 'Held' : 'Hold'}</button>
+                  <button class="btn" data-sig-act="dismissed" data-sig-id="${s.id}">Dismiss</button>
+                </div>
+              </div>
+              <div class="meta"><span>${esc(s.kind)}</span><span>·</span><span>${esc(s.source)}</span><span>·</span><span>${esc(s.authors)}</span><span>·</span><span class="mono">${esc(s.id_ref)}</span>${s.zotero_key ? `<a class="zlink mono" href="zotero://select/library/items/${esc(s.zotero_key)}">Zotero ↗</a>` : ''}</div>
+              <p class="sub">${esc(s.summary)}</p>
+            </article>
+          `).join('')}
+        </section>
+      `;
+    }
+
+    const x = extraTabs.find(t => t.id === activeTab);
+    return x ? x.render(state, m) : '';
+  }
+
+  function render() {
+    const app = $('#app');
+    if (!state || !state.missions || state.missions.length === 0) {
+      app.innerHTML = `
+        <div class="dossier" style="border-radius:16px">
+          <header class="dos-head">
+            <div><h1>ZGTX</h1><p>No research missions yet.</p></div>
+            <button class="btn pri" id="btnFirstMission">New mission</button>
+          </header>
+        </div>
+      `;
+      $('#btnFirstMission')?.addEventListener('click', openNewMissionModal);
+      return;
+    }
+
+    const m = getM();
+    const intakeNew = (state.intake || []).filter(i => i.state === 'new').length;
+    const zCount = state.zotero?.count || 0;
+    const syncAt = state.sync?.last_sync_at;
+    const proLabel = `CLI sync · ${syncAt ? String(syncAt).replace('T', ' ').slice(0, 16) : 'not yet'} · Zotero ${zCount}`;
+
+    app.innerHTML = `
+      <div class="folder-bar">
+        <div class="folder-tabs" role="tablist" aria-label="Mission folders">
+          ${state.missions.map(item => `
+            <button class="ftab ${item.id === activeMissionId ? 'active' : ''}" data-mid="${item.id}">
+              <span class="mono" style="font-size:11.5px;color:var(--ink3)">${esc(item.code)}</span>${esc(item.title)}
+            </button>
+          `).join('')}
+          <button class="ftab" id="btnAddMissionTab" aria-label="New mission">+ Mission</button>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;padding-bottom:6px;flex-wrap:wrap">
+          <span class="lock-clip mono">SHA ${esc((m.protocol_sha256 || '').slice(0, 10))}</span>
+          <a class="btn" href="/api/missions/${encodeURIComponent(m.id)}/export" download>Export RO-Crate</a>
+          <button class="btn" id="btnOpenSettingsTop">Settings</button>
+        </div>
+      </div>
+
+      <div class="dossier">
+        <header class="dos-head">
+          <div>
+            <h1>${esc(m.title)}</h1>
+            <p>${esc(m.question)}</p>
+          </div>
+          <span class="mono meta">${esc(proLabel)}</span>
+        </header>
+
+        <nav class="sub-tabs" aria-label="Bench sections">
+          <div class="tabs">
+            <button class="tab ${activeTab === 'desk' ? 'active' : ''}" data-tab="desk">Codex Desk</button>
+            <button class="tab ${activeTab === 'claims' ? 'active' : ''}" data-tab="claims">Claims (${m.claims.length})</button>
+            <button class="tab ${activeTab === 'compute' ? 'active' : ''}" data-tab="compute">Runs &amp; Data</button>
+            <button class="tab ${activeTab === 'intake' ? 'active' : ''}" data-tab="intake">Intake (${intakeNew})</button>
+            ${extraTabs.map(t => `<button class="tab ${activeTab === t.id ? 'active' : ''}" data-tab="${esc(t.id)}">${esc(t.label || t.id)}</button>`).join('')}
+          </div>
+        </nav>
+
+        ${renderTabBody(m)}
+      </div>
+    `;
+
+    wireEvents(m);
+    const x = extraTabs.find(t => t.id === activeTab);
+    if (x && typeof x.wire === 'function') { try { x.wire(state, m); } catch (e) { console.error(e); } }
+  }
+
+  function wireEvents(m) {
+    document.querySelectorAll('[data-mid]').forEach(b => b.addEventListener('click', () => {
+      activeMissionId = b.dataset.mid;
+      receiptIdx = 0;
+      render();
+    }));
+    document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => {
+      activeTab = b.dataset.tab;
+      render();
+    }));
+    document.querySelectorAll('[data-mol]').forEach(b => b.addEventListener('click', () => {
+      molIdx = Number(b.dataset.mol);
+      render();
+    }));
+    $('#btnAddMissionTab')?.addEventListener('click', openNewMissionModal);
+    $('#btnOpenSettingsTop')?.addEventListener('click', () => openSettings('appearance'));
+    $('#btnNextReceipt')?.addEventListener('click', () => {
+      receiptIdx = (receiptIdx + 1) % Math.max(1, m.runs.length);
+      render();
+    });
+    $('#btnAddIdea')?.addEventListener('click', () => openNewIdeaModal(m));
+    $('#btnAddClaimDesk')?.addEventListener('click', () => openNewClaimModal(m));
+    $('#btnAddClaimTab')?.addEventListener('click', () => openNewClaimModal(m));
+    $('#btnAddDecision')?.addEventListener('click', () => openNewDecisionModal(m));
+    $('#btnAddDecision2')?.addEventListener('click', () => openNewDecisionModal(m));
+
+    const flagStale = async () => {
+      await api(`/api/missions/${encodeURIComponent(m.id)}/flag-stale`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: 'Source or dataset updated — re-verify dependent claims' }),
+      });
+      toast('Dependent claims flagged Needs Review');
+      await refresh();
+    };
+    $('#btnFlagStaleDesk')?.addEventListener('click', flagStale);
+    $('#btnFlagStaleTab')?.addEventListener('click', flagStale);
+
+    document.querySelectorAll('[data-idea-stage]').forEach(sel => sel.addEventListener('change', async () => {
+      await api(`/api/ideas/${encodeURIComponent(sel.dataset.ideaStage)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stage: sel.value }),
+      });
+      toast(`Idea moved to ${sel.value}`);
+      await refresh();
+    }));
+
+    document.querySelectorAll('[data-promote]').forEach(b => b.addEventListener('click', async () => {
+      await api(`/api/claims/${encodeURIComponent(b.dataset.promote)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ review_status: 'owner_reviewed' }),
+      });
+      toast('Claim approved');
+      await refresh();
+    }));
+
+    document.querySelectorAll('[data-approve-decision]').forEach(b => b.addEventListener('click', async () => {
+      await api(`/api/decisions/${encodeURIComponent(b.dataset.approveDecision)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ review_status: 'owner_reviewed' }),
+      });
+      toast('Decision approved');
+      await refresh();
+    }));
+
+    document.querySelectorAll('[data-clear-stale]').forEach(b => b.addEventListener('click', async () => {
+      await api(`/api/claims/${encodeURIComponent(b.dataset.clearStale)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stale: false, stale_reason: '' }),
+      });
+      toast('Claim marked re-checked');
+      await refresh();
+    }));
+
+    document.querySelectorAll('[data-sig-act]').forEach(b => b.addEventListener('click', async () => {
+      await api(`/api/intake/${encodeURIComponent(b.dataset.sigId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ state: b.dataset.sigAct, mission_id: m.id }),
+      });
+      toast(`Signal ${b.dataset.sigAct}`);
+      await refresh();
+    }));
+
+    $('#epmcForm')?.addEventListener('submit', async e => {
+      e.preventDefault();
+      const q = $('#epmcQ').value.trim();
+      if (!q) return;
+      try {
+        const res = await api(`/api/lookup/europepmc?q=${encodeURIComponent(q)}`);
+        epmcResults = res.results || [];
+        render();
+      } catch (err) { toast(err.message); }
+    });
+    document.querySelectorAll('[data-add-epmc]').forEach(b => b.addEventListener('click', async () => {
+      const r = epmcResults[Number(b.dataset.addEpmc)];
+      if (!r) return;
+      await api('/api/intake', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mission_id: m.id, kind: r.source_type === 'preprint' ? 'Preprint' : 'Paper',
+          source: `${r.venue || 'Europe PMC'} · ${r.year}`, title: r.title, authors: r.authors,
+          id_ref: r.doi ? `DOI: ${r.doi}` : `PMID: ${r.pmid}`, summary: r.url || 'Imported from Europe PMC',
+        }),
+      });
+      toast('Added to Intake');
+      await refresh();
+    }));
+
+    $('#chemblForm')?.addEventListener('submit', async e => {
+      e.preventDefault();
+      const q = $('#chemblQ').value.trim();
+      if (!q) return;
+      try {
+        const res = await api(`/api/lookup/chembl?q=${encodeURIComponent(q)}`);
+        chemblResults = res.activities || [];
+        render();
+      } catch (err) { toast(err.message); }
+    });
+    document.querySelectorAll('[data-save-chembl]').forEach(b => b.addEventListener('click', async () => {
+      const a = chemblResults[Number(b.dataset.saveChembl)];
+      if (!a) return;
+      await api('/api/pharmacology', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mission_id: m.id, compound: a.compound, formula: a.formula, chembl_id: a.chembl_id,
+          target: a.target, organism: a.organism, assay_id: a.assay_id, activity_type: a.activity_type,
+          relation: a.relation, value: a.value, units: a.units, source_doc: a.source_doc,
+          note: a.assay_description || 'Saved from live ChEMBL lookup',
+        }),
+      });
+      toast('Assay saved to bench');
+      await refresh();
+    }));
+  }
+
+  /* Centered Modals */
+  function showModal(title, html, narrow = false) {
+    $('#modalTitle').textContent = title;
+    $('#modalBox').classList.toggle('narrow', narrow);
+    $('#modalContent').innerHTML = html;
+    $('#modalBackdrop').hidden = false;
+  }
+  function closeModal() { $('#modalBackdrop').hidden = true; }
+
+  async function openSettings(pane = 'appearance') {
+    settingsPane = pane;
+    const m = getM();
+    let manifestText = '';
+    if (pane === 'export' && m) {
+      try { manifestText = JSON.stringify(await api(`/api/missions/${encodeURIComponent(m.id)}/rocrate-manifest`), null, 2); }
+      catch { manifestText = '{}'; }
+    }
+    const bodyHtml = settingsPane === 'appearance' ? `
+      <div class="set-row">
+        <span>Theme</span>
+        <div class="seg" role="radiogroup" aria-label="Theme">
+          ${['auto', 'light', 'dark'].map(t => `<button class="${theme === t ? 'active' : ''}" data-set-theme="${t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}
+        </div>
+      </div>
+      <div class="set-row"><span>Version</span><span class="mono">v${esc(state?.version || '')} (${esc(state?.commit || 'source')})</span></div>
+      ${m ? `<div class="set-row"><div><strong>Agent entries</strong><span class="td-sub mono">${esc(m.code)}</span></div>
+        <select id="setAgentEntries" aria-label="Agent entries" style="min-height:32px;padding:2px 8px;border-radius:7px;border:1px solid var(--edge);background:var(--sheet-2);font-size:12px">
+          ${m.agent_entries ? '' : '<option value="" selected disabled>Not set</option>'}
+          <option value="review" ${m.agent_entries === 'review' ? 'selected' : ''}>Review first</option>
+          <option value="direct" ${m.agent_entries === 'direct' ? 'selected' : ''}>Go straight in</option>
+        </select></div>` : ''}
+    ` : settingsPane === 'connections' ? `
+      <div class="set-row"><div><strong>CLI sync</strong><span class="td-sub mono">${esc(state?.sync?.last_sync_at || 'Not synced yet')}</span></div><span class="mono ${state?.sync?.last_sync_at ? 'st-ok' : 'meta'}">${state?.sync?.last_sync_at ? 'Connected' : 'Waiting'}</span></div>
+      <div class="set-row"><div><strong>Zotero (read-only index)</strong><span class="td-sub mono">${state?.zotero?.count || 0} items in the Zotero index</span></div><span class="mono ${(state?.zotero?.count || 0) > 0 ? 'st-ok' : 'meta'}">${(state?.zotero?.count || 0) > 0 ? 'Synced' : 'Empty'}</span></div>
+      <div class="set-row"><div><strong>Europe PMC &amp; ChEMBL</strong><span class="td-sub mono">On-demand public REST</span></div><span class="mono st-ok">Ready</span></div>
+    ` : `
+      <div class="set-row"><strong>${m ? esc(m.code) : 'Mission'} RO-Crate 1.1</strong>${m ? `<a class="btn pri" href="/api/missions/${encodeURIComponent(m.id)}/export" download>Download ZIP</a>` : ''}</div>
+      <pre class="code-box mono">${esc(manifestText)}</pre>
+    `;
+
+    showModal('Settings', `
+      <div class="modal-body">
+        <div class="modal-nav" role="tablist">
+          <button class="${settingsPane === 'appearance' ? 'active' : ''}" data-spane="appearance">Appearance</button>
+          <button class="${settingsPane === 'connections' ? 'active' : ''}" data-spane="connections">Connections</button>
+          <button class="${settingsPane === 'export' ? 'active' : ''}" data-spane="export">RO-Crate Export</button>
+        </div>
+        <div class="modal-pane">${bodyHtml}</div>
+      </div>
+    `, false);
+
+    $('#setAgentEntries')?.addEventListener('change', async e => {
+      try {
+        await api(`/api/missions/${encodeURIComponent(m.id)}`, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ agent_entries: e.target.value }),
+        });
+        toast('Agent entries updated');
+        await refresh();
+      } catch (err) { toast(err.message); }
+    });
+    document.querySelectorAll('[data-spane]').forEach(b => b.addEventListener('click', () => openSettings(b.dataset.spane)));
+    document.querySelectorAll('[data-set-theme]').forEach(b => b.addEventListener('click', () => {
+      applyTheme(b.dataset.setTheme);
+      openSettings('appearance');
+    }));
+  }
+
+  function openNewMissionModal() {
+    showModal('New mission', `
+      <form class="form-pad" id="fmMission">
+        <div class="field"><label for="mTitle">Title</label><input id="mTitle" required></div>
+        <div class="field"><label for="mQ">Research question</label><textarea id="mQ" required></textarea></div>
+        <div class="field"><label for="mNext">Next action</label><input id="mNext"></div>
+        <div class="field"><label for="mAgent">Agent entries</label>
+          <select id="mAgent"><option value="" selected disabled>Choose…</option>
+            <option value="review">Review first (agents' entries wait as drafts)</option>
+            <option value="direct">Go straight in (marked with the agent's name)</option></select>
+          <p class="sub st-fail" id="mAgentErr" hidden>Choose how agent entries are handled.</p></div>
+        <div class="form-foot"><button class="btn pri" type="submit">Create mission</button></div>
+      </form>
+    `, true);
+    $('#fmMission').addEventListener('submit', async e => {
+      e.preventDefault();
+      if (!$('#mAgent').value) { $('#mAgentErr').hidden = false; return; }
+      const created = await api('/api/missions', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: $('#mTitle').value, question: $('#mQ').value, next_action: $('#mNext').value, agent_entries: $('#mAgent').value }),
+      });
+      activeMissionId = created.id;
+      closeModal();
+      toast('Mission created');
+      await refresh();
+    });
+  }
+
+  function openNewIdeaModal(m) {
+    showModal('New idea', `
+      <form class="form-pad" id="fmIdea">
+        <div class="field"><label for="iTitle">Idea statement</label><input id="iTitle" required></div>
+        <div class="field"><label for="iStage">Stage</label><select id="iStage"><option>Seed</option><option>Exploring</option><option>Developing</option><option>Proposal Ready</option><option>Active Research</option></select></div>
+        <div class="field"><label for="iRat">Rationale</label><textarea id="iRat"></textarea></div>
+        <div class="form-foot"><button class="btn pri" type="submit">Save idea</button></div>
+      </form>
+    `, true);
+    $('#fmIdea').addEventListener('submit', async e => {
+      e.preventDefault();
+      await api(`/api/missions/${encodeURIComponent(m.id)}/ideas`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: $('#iTitle').value, stage: $('#iStage').value, rationale: $('#iRat').value }),
+      });
+      closeModal();
+      toast('Idea saved');
+      await refresh();
+    });
+  }
+
+  function openNewClaimModal(m) {
+    showModal('New claim', `
+      <form class="form-pad" id="fmClaim">
+        <div class="field"><label for="cStmt">Claim statement</label><textarea id="cStmt" required></textarea></div>
+        <div class="field"><label for="cSrc">Source title / URL / DOI</label><input id="cSrc" required></div>
+        <div class="field"><label for="cZot">Zotero item key</label><input id="cZot" placeholder="e.g. ABCD1234"></div>
+        <div class="field"><label for="cScope">Reading scope</label><select id="cScope"><option>Abstract only</option><option>Targeted sections</option><option>Full text</option><option>Full text + code</option></select></div>
+        <div class="field"><label for="cCtr">Counterpoint</label><textarea id="cCtr" required></textarea></div>
+        <div class="field"><label for="cLim">Limitations</label><textarea id="cLim"></textarea></div>
+        <div class="form-foot"><button class="btn pri" type="submit">Record claim</button></div>
+      </form>
+    `, true);
+    $('#fmClaim').addEventListener('submit', async e => {
+      e.preventDefault();
+      await api(`/api/missions/${encodeURIComponent(m.id)}/claims`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          statement: $('#cStmt').value, source_title: $('#cSrc').value, zotero_key: $('#cZot').value,
+          reading_scope: $('#cScope').value, counterpoint: $('#cCtr').value, limitations: $('#cLim').value,
+        }),
+      });
+      closeModal();
+      toast('Claim recorded');
+      await refresh();
+    });
+  }
+
+  function openNewDecisionModal(m) {
+    showModal('Log decision', `
+      <form class="form-pad" id="fmDec">
+        <div class="field"><label for="dTitle">Decision</label><input id="dTitle" required></div>
+        <div class="field"><label for="dAlt">Alternatives considered</label><input id="dAlt"></div>
+        <div class="field"><label for="dRat">Rationale</label><textarea id="dRat" required></textarea></div>
+        <div class="field"><label for="dNext">Next step</label><input id="dNext"></div>
+        <div class="form-foot"><button class="btn pri" type="submit">Record decision</button></div>
+      </form>
+    `, true);
+    $('#fmDec').addEventListener('submit', async e => {
+      e.preventDefault();
+      await api(`/api/missions/${encodeURIComponent(m.id)}/decisions`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: $('#dTitle').value, alternatives: $('#dAlt').value, rationale: $('#dRat').value, next_step: $('#dNext').value }),
+      });
+      closeModal();
+      toast('Decision recorded');
+      await refresh();
+    });
+  }
+
+  /* Header & Account Menu wiring (never intercepts sigil SVG for Lens!) */
+  $('#appHomeLink').addEventListener('click', e => {
+    if (e.target.closest('svg')) return;
+    e.preventDefault();
+    activeTab = 'desk';
+    render();
+  });
+  const accMenu = $('#accMenu');
+  $('#meBtn').addEventListener('click', () => {
+    const open = accMenu.hidden;
+    accMenu.hidden = !open;
+    $('#meBtn').setAttribute('aria-expanded', String(open));
+  });
+  document.addEventListener('click', e => {
+    if (!accMenu.hidden && !e.target.closest('#accMenu') && !e.target.closest('#meBtn')) {
+      accMenu.hidden = true;
+      $('#meBtn').setAttribute('aria-expanded', 'false');
+    }
+  });
+  $('#miNewMission').addEventListener('click', () => { accMenu.hidden = true; openNewMissionModal(); });
+  $('#miExport').addEventListener('click', () => { accMenu.hidden = true; openSettings('export'); });
+  $('#miSettings').addEventListener('click', () => { accMenu.hidden = true; openSettings('appearance'); });
+  $('#closeModal').addEventListener('click', closeModal);
+  $('#modalBackdrop').addEventListener('click', e => { if (e.target.id === 'modalBackdrop') closeModal(); });
+  addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal(); accMenu.hidden = true; } });
+
+  // Start after deferred add-on scripts have registered their tabs.
+  const boot = () => {
+    loadMe();
+    refresh().catch(err => {
+      $('#app').innerHTML = `<div class="dossier" style="border-radius:16px"><p class="sub">${esc(err.message)}</p></div>`;
+    });
+  };
+  if (document.readyState === 'complete') boot(); else document.addEventListener('DOMContentLoaded', boot);
+})();

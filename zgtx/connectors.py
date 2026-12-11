@@ -1,4 +1,4 @@
-"""On-demand public scientific API lookups (Europe PMC, ChEMBL) and read-only HAL website seam."""
+"""On-demand lookups in public science APIs: Europe PMC (literature) and ChEMBL (compound activity)."""
 from __future__ import annotations
 
 import json
@@ -9,11 +9,16 @@ import urllib.request
 from datetime import datetime, timezone
 from typing import Any
 
-USER_AGENT = "Forge-ZGTX/1.0 (private scientific workbench)"
+from zgtx import __version__
+
+
+def _user_agent() -> str:
+    contact = os.environ.get("ZGTX_CONTACT", "").strip()
+    return f"zgtx/{__version__} (+https://github.com/muj-badr/zgtx{'; ' + contact if contact else ''})"
 
 
 def _get_json(url: str, timeout: float = 10.0) -> Any:
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+    req = urllib.request.Request(url, headers={"User-Agent": _user_agent(), "Accept": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
@@ -103,31 +108,13 @@ def lookup_chembl(query: str, limit: int = 8) -> dict[str, Any]:
     }
 
 
-def read_hal_website_status() -> dict[str, Any]:
-    """Truthful on-demand read seam to HAL for zigguratx.ca. Never polls, never fabricates healthy status."""
-    endpoint = str(os.environ.get("ZGTX_HAL_WEBSITE_URL") or "").strip()
-    if not endpoint:
-        return {
-            "website": "zigguratx.ca",
-            "authority": "HAL",
-            "status": "not_connected",
-            "reason": "HAL read endpoint not configured (ZGTX_HAL_WEBSITE_URL unset)",
-            "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        }
-    try:
-        data = _get_json(endpoint, timeout=5.0)
-        return {
-            "website": "zigguratx.ca",
-            "authority": "HAL",
-            "status": str(data.get("status") or "unknown"),
-            "detail": data,
-            "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        }
-    except Exception as exc:  # noqa: BLE001
-        return {
-            "website": "zigguratx.ca",
-            "authority": "HAL",
-            "status": "unavailable",
-            "reason": f"HAL read failed: {type(exc).__name__}",
-            "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        }
+def fetch_work(doi: str = "", pmid: str = "") -> dict[str, Any] | None:
+    """Look up one paper by DOI or PubMed ID in Europe PMC; None if not found."""
+    if doi:
+        query = f'DOI:"{doi.strip()}"'
+    elif pmid:
+        query = f"EXT_ID:{pmid.strip()} AND SRC:MED"
+    else:
+        raise ValueError("doi or pmid is required")
+    rows = lookup_europepmc(query, limit=1)["results"]
+    return rows[0] if rows else None

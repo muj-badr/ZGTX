@@ -1,0 +1,9 @@
+{
+  "name": "ZGTX",
+  "short_name": "ZGTX",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0C1118",
+  "theme_color": "#22263F",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "zgtx"
+dynamic = ["version"]
+description = "A provenance ledger for research projects: claims tied to sources, run receipts, review gates, RO-Crate export, and an MCP server for AI agents."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Mujtaba Badr" }]
+requires-python = ">=3.10"
+dependencies = []
+keywords = ["research", "provenance", "reproducibility", "ro-crate", "mcp", "europe-pmc", "chembl", "zotero"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
+
+[project.urls]
+Homepage = "https://github.com/muj-badr/zgtx"
+Issues = "https://github.com/muj-badr/zgtx/issues"
+
+[project.scripts]
+zgtx = "zgtx.cli:main"
+
+[tool.setuptools]
+packages = ["zgtx"]
+
+[tool.setuptools.dynamic]
+version = { attr = "zgtx.__version__" }
+
+[tool.setuptools.package-data]
+zgtx = ["web/*"]

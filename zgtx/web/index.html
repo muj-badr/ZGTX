@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>ZGTX</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/codex.css">
+</head>
+<body>
+<header class="top">
+  <a class="mark" href="#desk" id="appHomeLink"><svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><path d="M13 6h6v4h-6zM9 12h14v4H9zM5 18h22v4H5zM2 24h28v3H2z"/></svg><b>ZGTX</b></a>
+  <div class="right">
+    <span id="date"></span>
+    <button class="me" id="meBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Your account" data-zgtx-initial>·</button>
+  </div>
+</header>
+
+<div class="menu" id="accMenu" role="menu" hidden>
+  <div class="who">
+    <span class="me" data-zgtx-initial>·</span>
+    <b data-zgtx-name></b>
+  </div>
+  <button class="mi" id="miNewMission" role="menuitem">New mission</button>
+  <button class="mi" id="miExport" role="menuitem">RO-Crate export</button>
+  <button class="mi" id="miSettings" role="menuitem">Settings</button>
+  <a class="mi" id="miSignOut" href="#" role="menuitem" hidden>Sign out</a>
+</div>
+
+<main class="wrap" id="app" aria-live="polite"></main>
+
+<div class="backdrop" id="modalBackdrop" hidden>
+  <section class="modal" id="modalBox" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-head">
+      <h2 id="modalTitle">Settings</h2>
+      <button class="modal-close" id="closeModal" aria-label="Close">✕</button>
+    </div>
+    <div id="modalContent"></div>
+  </section>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="/codex.js" defer></script>
+<script src="/addons.js" defer></script>
+</body>
+</html>
