@@ -1,4 +1,4 @@
-# zgtx
+# ZGTX
 
 **A provenance ledger for research projects.** Every claim points at the source it came from, every analysis run leaves a receipt, every go/no-go gate and decision is logged, and the whole project exports as an [RO-Crate](https://www.researchobject.org/ro-crate/). AI agents can read and add to it over [MCP](https://modelcontextprotocol.io), with their name on everything they write.
 
@@ -12,7 +12,7 @@
 ## Quick start
 
 ```bash
-pip install git+https://github.com/muj-badr/zgtx
+pip install git+https://github.com/muj-badr/ZGTX
 zgtx mission add "Does the replay leak future time points?" --agent-entries review
 zgtx mission list
 zgtx serve            # http://127.0.0.1:8765
@@ -32,7 +32,7 @@ Data lives in `~/.local/share/zgtx` (change it with `ZGTX_DATA_ROOT` or `--data-
 | **Run** | A receipt from `zgtx run`: command, commit, input and output hashes, host, memory, result. |
 | **Change log** | Every write, with who made it and whether they were a person or an agent. |
 
-Export a mission with `zgtx export M` (or the **Export RO-Crate** button): `ro-crate-metadata.json`, the protocol, claims, decisions, runs, a BibTeX file, and an `EXCLUSIONS.md` listing what was deliberately left out (raw data, copyrighted PDFs). The same `mission.json` restores into any zgtx database.
+Export a mission with `zgtx export M` (or the **Export RO-Crate** button): `ro-crate-metadata.json`, the protocol, claims, decisions, runs, a BibTeX file, and an `EXCLUSIONS.md` listing what was deliberately left out (raw data, copyrighted PDFs). The same `mission.json` restores into any ZGTX database.
 
 ## Agents (MCP)
 
@@ -67,7 +67,7 @@ Agents can never mark their own work as reviewed, change a mission's mode, or ru
 | `ZGTX_AUTH` | Who is signed in | Use it for |
 |---|---|---|
 | `none` (default) | `ZGTX_OWNER` (default `owner`) | One person on their own machine. Refuses to listen beyond `127.0.0.1` unless `ZGTX_ALLOW_OPEN=1`. |
-| `proxy` | The first non-empty header in `ZGTX_PROXY_HEADERS` (default `X-Forwarded-User, X-Auth-Request-User, Remote-User`) | Behind a reverse proxy that does the sign-in. zgtx must only be reachable through the proxy, so it refuses non-loopback addresses unless `ZGTX_ALLOW_OPEN=1`. |
+| `proxy` | The first non-empty header in `ZGTX_PROXY_HEADERS` (default `X-Forwarded-User, X-Auth-Request-User, Remote-User`) | Behind a reverse proxy that does the sign-in. ZGTX must only be reachable through the proxy, so it refuses non-loopback addresses unless `ZGTX_ALLOW_OPEN=1`. |
 | `oidc` | The person who signed in with your OpenID Connect provider | Built-in sign-in. Needs `ZGTX_OIDC_ISSUER`, `ZGTX_OIDC_CLIENT_ID`, `ZGTX_PUBLIC_URL`; optional `ZGTX_OIDC_CLIENT_SECRET` and `ZGTX_OIDC_ALLOWED` (emails or subject IDs). Register `<ZGTX_PUBLIC_URL>/auth/callback` as the redirect URI. |
 
 In every mode, `Authorization: Bearer <token>` works for agents and scripts. If your proxy only lets a certain path through without its own sign-in (for example `/agents`), set `ZGTX_TOKEN_PREFIX=/agents`: requests under it accept tokens only, never proxy headers or cookies, and `/agents/mcp` or `/agents/api/…` reach the normal routes. Tokens are stored only as SHA-256 hashes; `zgtx token list` and `zgtx token revoke NAME` manage them. Browser sessions must send JSON, which blocks cross-site form posts.

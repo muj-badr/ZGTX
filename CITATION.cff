@@ -1,6 +1,6 @@
 cff-version: 1.2.0
-message: "If you use zgtx in your research, please cite it as below."
-title: "zgtx: a provenance ledger for research projects"
+message: "If you use ZGTX in your research, please cite it as below."
+title: "ZGTX: a provenance ledger for research projects"
 type: software
 authors:
   - family-names: Badr
@@ -8,5 +8,5 @@ authors:
 version: 0.1.0
 date-released: 2026-12-11
 license: MIT
-repository-code: "https://github.com/muj-badr/zgtx"
+repository-code: "https://github.com/muj-badr/ZGTX"
 keywords: [provenance, reproducibility, RO-Crate, MCP, research software]

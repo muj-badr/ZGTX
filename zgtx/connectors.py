@@ -14,7 +14,7 @@ from zgtx import __version__
 
 def _user_agent() -> str:
     contact = os.environ.get("ZGTX_CONTACT", "").strip()
-    return f"zgtx/{__version__} (+https://github.com/muj-badr/zgtx{'; ' + contact if contact else ''})"
+    return f"zgtx/{__version__} (+https://github.com/muj-badr/ZGTX{'; ' + contact if contact else ''})"
 
 
 def _get_json(url: str, timeout: float = 10.0) -> Any:
