@@ -7,6 +7,7 @@ import hmac
 import json
 import os
 import secrets
+import threading
 import time
 import urllib.parse
 from dataclasses import dataclass
@@ -73,20 +74,32 @@ class Authenticator:
     def __init__(self, cfg, db_path):
         self.cfg, self.db_path = cfg, db_path
         self._key: bytes | None = None
+        self._key_lock = threading.Lock()
 
     # signing
     def _secret(self) -> bytes:
-        if self._key is None:
-            s = self.cfg.session_secret
-            if not s:
-                f = self.cfg.data_root / "session.key"
-                if not f.exists():
-                    f.parent.mkdir(parents=True, exist_ok=True)
-                    fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-                    with os.fdopen(fd, "w") as fh:
-                        fh.write(secrets.token_hex(32))
-                s = f.read_text().strip()
-            self._key = s.encode()
+        if self._key is not None:
+            return self._key
+        with self._key_lock:
+            if self._key is None:
+                s = self.cfg.session_secret
+                if not s:
+                    f = self.cfg.data_root / "session.key"
+                    if not f.exists():
+                        f.parent.mkdir(parents=True, exist_ok=True)
+                        tmp = f.with_name(f".session.key.{os.getpid()}.{threading.get_ident()}.tmp")
+                        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                        try:
+                            with os.fdopen(fd, "w") as fh:
+                                fh.write(secrets.token_hex(32))
+                            try:
+                                os.link(tmp, f)
+                            except FileExistsError:
+                                pass
+                        finally:
+                            tmp.unlink(missing_ok=True)
+                    s = f.read_text().strip()
+                self._key = s.encode()
         return self._key
 
     def sign(self, payload: dict, ttl: int) -> str:

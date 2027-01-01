@@ -17,10 +17,16 @@ def _user_agent() -> str:
     return f"zgtx/{__version__} (+https://github.com/muj-badr/ZGTX{'; ' + contact if contact else ''})"
 
 
+MAX_BYTES = 5 * 1024 * 1024
+
+
 def _get_json(url: str, timeout: float = 10.0) -> Any:
     req = urllib.request.Request(url, headers={"User-Agent": _user_agent(), "Accept": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+        raw = resp.read(MAX_BYTES + 1)
+        if len(raw) > MAX_BYTES:
+            raise ValueError("upstream response too large")
+        return json.loads(raw.decode("utf-8"))
 
 
 def lookup_europepmc(query: str, limit: int = 8) -> dict[str, Any]:

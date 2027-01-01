@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import resource
+import secrets
 import socket
 import subprocess
 import sys
@@ -60,7 +61,7 @@ def run_command(cmd: list[str], *, tool: str = "python", inputs: list[str] | Non
             script = Path(tok).name
             break
     run = {
-        "id": run_id or f"run-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}",
+        "id": run_id or f"run-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(2)}",
         "script": script,
         "tool": tool,
         "git_commit": git_commit(),

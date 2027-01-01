@@ -8,6 +8,7 @@ import urllib.parse
 import urllib.request
 
 TIMEOUT = 10
+MAX_BYTES = 5 * 1024 * 1024
 _UA = "zgtx"
 _CACHE: dict[str, tuple[float, dict]] = {}
 _LOCAL = ("localhost", "127.0.0.1", "::1")
@@ -22,7 +23,10 @@ def _check_url(url: str) -> None:
 def _open(req: urllib.request.Request) -> dict:
     req.add_header("User-Agent", _UA)
     with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
-        return json.loads(r.read().decode("utf-8"))
+        raw = r.read(MAX_BYTES + 1)
+        if len(raw) > MAX_BYTES:
+            raise ValueError("OIDC response too large")
+        return json.loads(raw.decode("utf-8"))
 
 
 def discover(issuer: str) -> dict:

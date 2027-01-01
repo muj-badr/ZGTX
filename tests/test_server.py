@@ -4,6 +4,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import re
 import sqlite3
 import sys
 import tempfile
@@ -13,8 +14,9 @@ import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
+from unittest import mock
 
-from zgtx import cli, db, rocrate, server
+from zgtx import cli, db, receipts, rocrate, server
 from zgtx.config import load_config
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -158,6 +160,147 @@ class OpenModeTests(ServerCase):
         js = (Path(server.WEB_DIR) / "codex.js").read_text(encoding="utf-8")
         self.assertIn("p.mission_id === m.id", js)
         self.assertIn("desk-stage-2", js)
+
+    def test_agent_rest_review_mode_guard(self) -> None:
+        _, m = self.jreq("/api/missions", "POST", {"title": "Guard Test", "agent_entries": "review"})
+        mid = m["id"]
+        _, idea = self.jreq(f"/api/missions/{mid}/ideas", "POST", {"title": "Idea 1"})
+        _, owner_claim = self.jreq(f"/api/missions/{mid}/claims", "POST", {"statement": "Owner claim", "counterpoint": "None"})
+        _, token = db.create_token(self.cfg.db_path, "claude", "agent")
+        bearer = {"Authorization": f"Bearer {token}"}
+
+        self.assertEqual(self.jreq("/api/missions", "POST", {"title": "Agent mission"}, bearer)[0], 403)
+        self.assertEqual(self.jreq(f"/api/missions/{mid}", "PATCH", {"title": "Hijacked"}, bearer)[0], 400)
+        self.assertEqual(self.jreq(f"/api/missions/{mid}/gates/G1", "PUT", {"state": "pass"}, bearer)[0], 403)
+        self.assertEqual(self.jreq(f"/api/missions/{mid}/flag-stale", "POST", {"reason": "x"}, bearer)[0], 403)
+        self.assertEqual(self.jreq(f"/api/ideas/{idea['id']}", "PATCH", {"stage": "Hold"}, bearer)[0], 403)
+
+        st, _ = self.jreq(f"/api/claims/{owner_claim['id']}", "PATCH", {"statement": "Rewritten by agent"}, bearer)
+        self.assertEqual(st, 400)
+        claims = db.get_mission(self.cfg.db_path, mid)["claims"]
+        self.assertEqual(next(c for c in claims if c["id"] == owner_claim["id"])["statement"], "Owner claim")
+
+        st, draft = self.jreq(f"/api/missions/{mid}/claims", "POST", {"statement": "Draft by agent"}, bearer)
+        self.assertEqual((st, draft["review_status"]), (201, "ai_suggestion"))
+
+    def test_rocrate_scoping_protocol_text_bibtex_and_filename(self) -> None:
+        _, m1 = self.jreq("/api/missions", "POST", {
+            "code": "ZGTX-01 / Test?", "title": "Export Mission", "question": "Q1", "protocol_text": "Proto v1",
+        })
+        _, m2 = self.jreq("/api/missions", "POST", {"code": "ZGTX-02", "title": "Other Mission", "question": "Q2"})
+        m1_id, m2_id = m1["id"], m2["id"]
+        self.jreq(f"/api/missions/{m1_id}/sources", "POST", {
+            "title": "Paper {100%}", "zotero_key": "ZKEY1", "authors": "Smith {A} & 100%", "year": "2025", "doi": "10.1000/test",
+        })
+        self.jreq(f"/api/missions/{m1_id}/claims", "POST", {
+            "statement": "Claim 1", "zotero_key": "ZKEY1", "source_title": "Paper {100%}",
+        })
+        self.jreq(f"/api/missions/{m1_id}/runs", "POST", {"id": "run-m1", "script": "a.py", "summary": "ok"})
+        self.jreq(f"/api/missions/{m2_id}/runs", "POST", {"id": "run-m2", "script": "b.py", "summary": "keep"})
+        self.jreq("/api/pharmacology", "POST", {"id": "ph-m1", "mission_id": m1_id, "compound": "DrugA", "value": "10"})
+        self.jreq("/api/pharmacology", "POST", {"id": "ph-m2", "mission_id": m2_id, "compound": "DrugB", "value": "20"})
+        self.jreq("/api/intake", "POST", {"id": "sig-m1", "mission_id": m1_id, "title": "Signal 1"})
+        self.jreq("/api/intake", "POST", {"id": "sig-m2", "mission_id": m2_id, "title": "Signal 2"})
+
+        fname, blob = rocrate.export_mission_zip(self.cfg.db_path, m1_id, creator="Ada")
+        self.assertEqual(fname, "zgtx-01-test-ro-crate.zip")
+        with zipfile.ZipFile(io.BytesIO(blob)) as zf:
+            bib = zf.read("references.bib").decode()
+            self.assertIn("author = {Smith \\{A\\} & 100\\%}", bib)
+            self.assertIn("doi = {10.1000/test}", bib)
+            self.assertIn("title = {Paper \\{100\\%\\}}", bib)
+            bundle = json.loads(zf.read("mission.json"))
+
+        self.assertEqual([p["id"] for p in bundle["mission"]["pharmacology"]], ["ph-m1"])
+        self.assertEqual([i["id"] for i in bundle["mission"]["intake"]], ["sig-m1"])
+
+        with tempfile.TemporaryDirectory() as clean:
+            clean_db = Path(clean) / "restored.sqlite3"
+            db.init_db(clean_db)
+            db.create_mission(clean_db, {"id": m2_id, "code": "ZGTX-02", "title": "Clean M2"})
+            db.add_run(clean_db, m2_id, {"id": "run-m2", "script": "b.py", "summary": "keep"})
+            tampered = dict(bundle)
+            tampered["zotero"] = [{"item_key": "EVIL1", "title": "Injected"}]
+            tampered["pharmacology"] = [{"id": "ph-evil", "mission_id": m2_id, "compound": "EvilDrug"}]
+            tampered["intake"] = [{"id": "sig-evil", "mission_id": m2_id, "title": "EvilSignal"}]
+            tampered["mission"] = dict(bundle["mission"])
+            tampered["mission"]["runs"] = [{**r, "mission_id": m2_id} for r in bundle["mission"]["runs"]]
+            tampered["mission"]["datasets"] = [{"id": "ds-m1", "mission_id": m2_id, "name": "DS1"}]
+            rocrate.restore_mission_bundle(clean_db, tampered)
+
+            st_clean = db.get_full_state(clean_db)
+            self.assertEqual(st_clean["zotero"]["count"], 0)
+            m1_restored = db.get_mission(clean_db, m1_id)
+            m2_restored = db.get_mission(clean_db, m2_id)
+            self.assertEqual([p["id"] for p in m1_restored["pharmacology"]], ["ph-m1"])
+            self.assertEqual([i["id"] for i in m1_restored["intake"]], ["sig-m1"])
+            self.assertEqual([d["mission_id"] for d in m1_restored["datasets"]], [m1_id])
+            self.assertEqual([r["id"] for r in m1_restored["runs"]], ["run-m1"])
+            self.assertEqual([r["id"] for r in m2_restored["runs"]], ["run-m2"])
+            self.assertEqual(m2_restored["datasets"], [])
+            self.assertEqual(m2_restored["pharmacology"], [])
+            self.assertEqual(m2_restored["intake"], [])
+
+            # ingest_payload updates protocol_text alongside protocol_sha256 on conflict
+            db.ingest_payload(clean_db, {
+                "missions": [{"id": m1_id, "code": "ZGTX-01", "title": "Export Mission", "protocol_text": "Proto v2"}],
+            })
+            updated = db.get_mission(clean_db, m1_id)
+            self.assertEqual(updated["protocol_text"], "Proto v2")
+            self.assertEqual(updated["protocol_sha256"], db.sha256_text("Proto v2"))
+
+    def test_run_id_collision_guard_and_receipts_suffix(self) -> None:
+        _, rec = receipts.run_command([sys.executable, "-c", "print('ok')"])
+        self.assertRegex(rec["id"], r"^run-\d{8}-\d{6}-[0-9a-f]{4}$")
+
+        _, m1 = self.jreq("/api/missions", "POST", {"title": "M1"})
+        _, m2 = self.jreq("/api/missions", "POST", {"title": "M2"})
+        st, _ = self.jreq(f"/api/missions/{m1['id']}/runs", "POST", {"id": "run-shared", "script": "a.py", "summary": "m1"})
+        self.assertEqual(st, 201)
+        st2, err = self.jreq(f"/api/missions/{m2['id']}/runs", "POST", {"id": "run-shared", "script": "b.py", "summary": "m2"})
+        self.assertEqual(st2, 400)
+        self.assertIn("another mission", err["error"])
+        self.assertEqual(db.get_mission(self.cfg.db_path, m1["id"])["runs"][0]["summary"], "m1")
+
+    def test_http_and_db_robustness(self) -> None:
+        _, m = self.jreq("/api/missions", "POST", {"code": "ZGTX-03", "title": "Seeded"})
+        _, m2 = self.jreq("/api/missions", "POST", {"title": "Auto Code"})
+        self.assertEqual(m2["code"], "ZGTX-04")
+        mid = m["id"]
+        _, idea = self.jreq(f"/api/missions/{mid}/ideas", "POST", {"title": "I1"})
+        _, claim = self.jreq(f"/api/missions/{mid}/claims", "POST", {"statement": "C1"})
+        _, dec = self.jreq(f"/api/missions/{mid}/decisions", "POST", {"title": "D1"})
+
+        for path in (f"/api/missions/{mid}", f"/api/ideas/{idea['id']}", f"/api/claims/{claim['id']}", f"/api/decisions/{dec['id']}"):
+            self.assertEqual(self.jreq(path, "PATCH", {})[0], 400, path)
+        self.assertEqual(self.jreq(f"/api/missions/{mid}", "PATCH", {"title": "   "})[0], 400)
+        self.assertEqual(self.jreq(f"/api/ideas/{idea['id']}", "PATCH", {"title": ""})[0], 400)
+        self.assertEqual(self.jreq(f"/api/claims/{claim['id']}", "PATCH", {"statement": "  "})[0], 400)
+
+        self.assertEqual(self.jreq(f"/api/missions/{mid}/gates/G1", "PUT", {"state": "pass", "sort_order": []})[0], 400)
+        self.assertEqual(self.jreq("/api/pharmacology", "POST", {"compound": "X", "ruler_pct": []})[0], 400)
+        self.assertEqual(self.jreq(f"/api/missions/{mid}/runs", "POST", {"script": "a.py", "peak_ram_mb": "bad"})[0], 400)
+        self.assertEqual(self.jreq("/api/ingest", "POST", {"missions": [{"id": mid}]})[0], 400)
+
+        st, gate = self.jreq(f"/api/missions/{mid}/gates/G%201", "PUT", {"state": "pass"})
+        self.assertEqual((st, gate["code"]), (200, "G 1"))
+        self.assertEqual(self.req("/%2e%2e/etc/passwd")[0] in (400, 404), True)
+
+        with mock.patch("zgtx.connectors._get_json", side_effect=urllib.error.URLError("offline")):
+            self.assertEqual(self.jreq("/api/lookup/europepmc?q=braf")[0], 502)
+        with mock.patch("zgtx.connectors._get_json", side_effect=TimeoutError("timed out")):
+            self.assertEqual(self.jreq("/api/lookup/chembl?q=vemurafenib")[0], 502)
+
+    def test_codex_client_xss_scoping_and_crud(self) -> None:
+        js = (Path(server.WEB_DIR) / "codex.js").read_text(encoding="utf-8")
+        for attr in ('data-idea-stage="${esc(', 'data-promote="${esc(', 'data-clear-stale="${esc(',
+                     'data-approve-decision="${esc(', 'data-sig-id="${esc(', 'data-mid="${esc('):
+            self.assertIn(attr, js)
+        self.assertIn("i.mission_id === m.id || !i.mission_id", js)
+        self.assertIn("epmcResults = []", js)
+        self.assertIn("chemblResults = []", js)
+        self.assertIn("Edit Project", js)
+        self.assertIn("computePkMetrics", js)
 
 
 class ProxyModeTests(ServerCase):

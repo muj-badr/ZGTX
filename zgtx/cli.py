@@ -14,6 +14,7 @@ from zgtx import __version__, connectors, db, receipts, rocrate, zotero
 from zgtx.config import load_config
 
 CLIENT_ENV = Path.home() / ".config" / "zgtx" / "client.env"
+MAX_BYTES = 5 * 1024 * 1024
 
 
 def _client_env(path: Path) -> dict[str, str]:
@@ -38,9 +39,12 @@ def _post(server: str, token: str, path: str, payload: dict[str, Any]) -> dict[s
     )
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
-            return json.loads(resp.read().decode("utf-8"))
+            raw = resp.read(MAX_BYTES + 1)
+            if len(raw) > MAX_BYTES:
+                raise SystemExit(f"{server}{path}: response too large")
+            return json.loads(raw.decode("utf-8"))
     except urllib.error.HTTPError as exc:
-        raise SystemExit(f"{server}{path}: HTTP {exc.code} {exc.read().decode('utf-8', 'replace')[:300]}") from None
+        raise SystemExit(f"{server}{path}: HTTP {exc.code} {exc.read(1024).decode('utf-8', 'replace')[:300]}") from None
 
 
 def _print(data: Any) -> None:

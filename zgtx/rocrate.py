@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -61,24 +62,36 @@ def _build_claims_md(mission: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _bib_escape(val: Any) -> str:
+    return str(val or "").replace("{", "\\{").replace("}", "\\}").replace("%", "\\%")
+
+
+def _bib_key(val: Any) -> str:
+    return re.sub(r"[^A-Za-z0-9_.:-]+", "-", str(val or "ref")).strip("-") or "ref"
+
+
 def _build_bibtex(mission: dict[str, Any]) -> str:
     entries = []
     seen = set()
-    for c in mission.get("claims") or []:
-        key = c.get("zotero_key") or c.get("id")
-        if key in seen:
-            continue
-        seen.add(key)
-        entries.append(
-            f"@misc{{{key},\n  title = {{{c.get('source_title') or c['statement'][:60]}}},\n  note = {{Zotero key: {c.get('zotero_key', '')}; PMID: {c.get('pmid', '')}}}\n}}\n"
-        )
     for s in mission.get("sources") or []:
-        key = s.get("zotero_key") or s.get("id")
-        if key in seen:
+        raw_key = s.get("zotero_key") or s.get("id")
+        if raw_key in seen:
             continue
-        seen.add(key)
-        doi = f"\n  doi = {{{s['doi']}}}," if s.get("doi") else ""
-        entries.append(f"@misc{{{key},\n  title = {{{s['title']}}},\n  author = {{{s.get('authors', '')}}},\n  year = {{{s.get('year', '')}}},{doi}\n  note = {{PMID: {s.get('pmid', '')}}}\n}}\n")
+        seen.add(raw_key)
+        key = _bib_key(raw_key)
+        doi = f"\n  doi = {{{_bib_escape(s['doi'])}}}," if s.get("doi") else ""
+        entries.append(
+            f"@misc{{{key},\n  title = {{{_bib_escape(s['title'])}}},\n  author = {{{_bib_escape(s.get('authors', ''))}}},\n  year = {{{_bib_escape(s.get('year', ''))}}},{doi}\n  note = {{PMID: {_bib_escape(s.get('pmid', ''))}}}\n}}\n"
+        )
+    for c in mission.get("claims") or []:
+        raw_key = c.get("zotero_key") or c.get("id")
+        if raw_key in seen:
+            continue
+        seen.add(raw_key)
+        key = _bib_key(raw_key)
+        entries.append(
+            f"@misc{{{key},\n  title = {{{_bib_escape(c.get('source_title') or c['statement'][:60])}}},\n  note = {{Zotero key: {_bib_escape(c.get('zotero_key', ''))}; PMID: {_bib_escape(c.get('pmid', ''))}}}\n}}\n"
+        )
     return "\n".join(entries) or "% No bibliography entries yet\n"
 
 
@@ -128,19 +141,38 @@ def export_mission_zip(db_path: str | Path, mission_id: str, creator: str = "", 
         zf.writestr("runs.json", json.dumps(mission.get("runs") or [], indent=2, ensure_ascii=False))
         zf.writestr("references.bib", _build_bibtex(mission))
         zf.writestr("EXCLUSIONS.md", _build_exclusions_md(mission))
-    fname = f"{mission['code'].lower()}-ro-crate.zip"
+    safe_code = re.sub(r"[^a-z0-9_-]+", "-", str(mission.get("code") or "").lower()).strip("-") or "mission"
+    fname = f"{safe_code}-ro-crate.zip"
     return fname, buf.getvalue()
+
+
+def _scope_mission_items(items: Any, mission_id: str) -> list[dict[str, Any]]:
+    if items is None:
+        return []
+    if not isinstance(items, list):
+        raise ValueError("Invalid RO-Crate mission bundle")
+    scoped = []
+    for item in items:
+        if not isinstance(item, dict):
+            raise ValueError("Invalid RO-Crate mission bundle")
+        scoped.append({**item, "mission_id": mission_id})
+    return scoped
 
 
 def restore_mission_bundle(db_path: str | Path, bundle: dict[str, Any], *, actor: str = "owner", actor_kind: str = "person") -> dict[str, Any]:
     """Restore an exported mission.json bundle into a clean or existing database."""
-    m = bundle.get("mission")
-    if not isinstance(m, dict) or not m.get("title"):
+    if not isinstance(bundle, dict):
         raise ValueError("Invalid RO-Crate mission bundle")
+    m = bundle.get("mission")
+    if not isinstance(m, dict) or not str(m.get("title") or "").strip() or not str(m.get("id") or "").strip():
+        raise ValueError("Invalid RO-Crate mission bundle")
+    mid = str(m["id"])
     payload = {
         "host": "ro-crate-restore",
         "missions": [m],
-        "datasets": m.get("datasets") or [],
-        "runs": m.get("runs") or [],
+        "datasets": _scope_mission_items(m.get("datasets"), mid),
+        "runs": _scope_mission_items(m.get("runs"), mid),
+        "pharmacology": _scope_mission_items(m.get("pharmacology"), mid),
+        "intake": _scope_mission_items(m.get("intake"), mid),
     }
-    return db.ingest_payload(db_path, {**bundle, **payload}, actor=actor, actor_kind=actor_kind)
+    return db.ingest_payload(db_path, payload, actor=actor, actor_kind=actor_kind)

@@ -6,11 +6,12 @@ import mimetypes
 import re
 import sqlite3
 import sys
+import urllib.error
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from zgtx import __version__, addons, auth, connectors, db, mcp, rocrate
 from zgtx.config import Config, load_config
@@ -27,6 +28,7 @@ def _one(qs: dict[str, list[str]], key: str) -> str:
 
 class ZgtxHandler(BaseHTTPRequestHandler):
     server_version = f"zgtx/{__version__}"
+    timeout = 30
 
     # --- plumbing -------------------------------------------------------
     @property
@@ -79,8 +81,8 @@ class ZgtxHandler(BaseHTTPRequestHandler):
         return parsed
 
     def _static(self, rel: str) -> None:
-        clean = rel.lstrip("/") or "index.html"
-        if ".." in Path(clean).parts:
+        clean = unquote(rel).lstrip("/") or "index.html"
+        if ".." in Path(clean).parts or "\\" in clean:
             self._json(HTTPStatus.BAD_REQUEST, {"error": "invalid_path"})
             return
         for base in [d for d in (self.cfg.theme_dir, WEB_DIR) if d]:
@@ -161,13 +163,15 @@ class ZgtxHandler(BaseHTTPRequestHandler):
                 hit = pattern.fullmatch(path)
                 if m == method and hit:
                     body = self._body_json() if method in ("POST", "PUT", "PATCH") else {}
-                    result = fn(self, hit.groups(), qs, body)
+                    groups = tuple(unquote(g) for g in hit.groups())
+                    result = fn(self, groups, qs, body)
                     if result is not None:
                         self._json(*result)
                     return
             found = self.registry.find(method, path)
             if found:
                 fn, groups = found
+                groups = tuple(unquote(g) for g in groups)
                 body = self._body_json() if method in ("POST", "PUT", "PATCH") else {}
                 self._json(*fn(addons.Request(method, path, groups, qs, body, actor, self.db_path, self.cfg)))
                 return
@@ -261,6 +265,21 @@ def _found(rec: Any) -> tuple[int, Any]:
     return (200, rec) if rec else (404, {"error": "not_found"})
 
 
+def _person_only(msg: str, fn: Handler) -> Handler:
+    def wrapped(h: ZgtxHandler, g: tuple[str, ...], qs: dict[str, list[str]], b: dict[str, Any]) -> tuple[int, Any]:
+        if h.actor.kind != "person":
+            return 403, {"error": msg}
+        return fn(h, g, qs, b)
+    return wrapped
+
+
+def _lookup(fn: Callable[[str], Any], qs: dict[str, list[str]]) -> tuple[int, Any]:
+    try:
+        return 200, fn(_one(qs, "q"))
+    except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+        return 502, {"error": f"upstream lookup failed: {exc}"}
+
+
 def _flag(h: ZgtxHandler, g, qs, body):
     n = db.flag_mission_claims_stale(h.db_path, g[0], str(body.get("reason") or "Source or dataset updated"), **h.who)
     return 200, {"ok": True, "affected_claims": n}
@@ -273,11 +292,11 @@ def _intake_patch(h: ZgtxHandler, g, qs, body):
 ROUTES: list[tuple[str, re.Pattern[str], Handler]] = [(m, re.compile(p), f) for m, p, f in [
     ("GET", r"/api/me", _me),
     ("GET", r"/api/state", _state),
-    ("GET", r"/api/lookup/europepmc", lambda h, g, qs, b: (200, connectors.lookup_europepmc(_one(qs, "q")))),
-    ("GET", r"/api/lookup/chembl", lambda h, g, qs, b: (200, connectors.lookup_chembl(_one(qs, "q")))),
+    ("GET", r"/api/lookup/europepmc", lambda h, g, qs, b: _lookup(connectors.lookup_europepmc, qs)),
+    ("GET", r"/api/lookup/chembl", lambda h, g, qs, b: _lookup(connectors.lookup_chembl, qs)),
     ("GET", r"/api/missions/([^/]+)/export", _export),
     ("GET", r"/api/missions/([^/]+)/rocrate-manifest", _manifest),
-    ("POST", r"/api/missions", lambda h, g, qs, b: (201, db.create_mission(h.db_path, b, **h.who))),
+    ("POST", r"/api/missions", _person_only("creating missions needs a person's token", lambda h, g, qs, b: (201, db.create_mission(h.db_path, b, **h.who)))),
     ("POST", r"/api/missions/import", _import),
     ("POST", r"/api/ingest", _ingest),
     ("POST", r"/api/missions/([^/]+)/ideas", lambda h, g, qs, b: (201, db.create_idea(h.db_path, g[0], b, **h.who))),
@@ -285,12 +304,12 @@ ROUTES: list[tuple[str, re.Pattern[str], Handler]] = [(m, re.compile(p), f) for 
     ("POST", r"/api/missions/([^/]+)/claims", lambda h, g, qs, b: (201, db.create_claim(h.db_path, g[0], b, **h.who))),
     ("POST", r"/api/missions/([^/]+)/decisions", lambda h, g, qs, b: (201, db.create_decision(h.db_path, g[0], b, **h.who))),
     ("POST", r"/api/missions/([^/]+)/runs", lambda h, g, qs, b: (201, db.add_run(h.db_path, g[0], b, **h.who))),
-    ("POST", r"/api/missions/([^/]+)/flag-stale", _flag),
-    ("PUT", r"/api/missions/([^/]+)/gates/([^/]+)", lambda h, g, qs, b: (200, db.set_gate(h.db_path, g[0], g[1], b, **h.who))),
+    ("POST", r"/api/missions/([^/]+)/flag-stale", _person_only("flagging stale claims needs a person's token", _flag)),
+    ("PUT", r"/api/missions/([^/]+)/gates/([^/]+)", _person_only("setting gates needs a person's token", lambda h, g, qs, b: (200, db.set_gate(h.db_path, g[0], g[1], b, **h.who)))),
     ("POST", r"/api/intake", lambda h, g, qs, b: (201, db.upsert_intake(h.db_path, b, **h.who))),
     ("POST", r"/api/pharmacology", lambda h, g, qs, b: (201, db.add_pharmacology(h.db_path, b, **h.who))),
     ("PATCH", r"/api/missions/([^/]+)", lambda h, g, qs, b: _found(db.update_mission(h.db_path, g[0], b, **h.who))),
-    ("PATCH", r"/api/ideas/([^/]+)", lambda h, g, qs, b: _found(db.update_idea(h.db_path, g[0], b, **h.who))),
+    ("PATCH", r"/api/ideas/([^/]+)", _person_only("editing ideas needs a person's token", lambda h, g, qs, b: _found(db.update_idea(h.db_path, g[0], b, **h.who)))),
     ("PATCH", r"/api/claims/([^/]+)", lambda h, g, qs, b: _found(db.update_claim(h.db_path, g[0], b, **h.who))),
     ("PATCH", r"/api/decisions/([^/]+)", lambda h, g, qs, b: _found(db.update_decision(h.db_path, g[0], b, **h.who))),
     ("PATCH", r"/api/intake/([^/]+)", _intake_patch),

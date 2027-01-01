@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import secrets
 import sqlite3
 import uuid
@@ -57,7 +58,6 @@ def connect(db_path: str | Path) -> Iterator[sqlite3.Connection]:
     p.parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(p, timeout=15)
     con.row_factory = sqlite3.Row
-    con.execute("PRAGMA journal_mode=WAL")
     con.execute("PRAGMA foreign_keys=ON")
     con.execute("PRAGMA busy_timeout=5000")
     try:
@@ -293,6 +293,7 @@ MIGRATIONS = (
 
 def init_db(db_path: str | Path) -> None:
     with connect(db_path) as con:
+        con.execute("PRAGMA journal_mode=WAL")
         con.executescript(SCHEMA_SQL)
         for table, column, definition in MIGRATIONS:
             cols = {r["name"] for r in con.execute(f"PRAGMA table_info({table})")}
@@ -353,6 +354,11 @@ def _mission_detail(con: sqlite3.Connection, m: dict[str, Any]) -> dict[str, Any
         r["outputs"] = _json_list(r.pop("outputs_json", "[]"))
         r["inputs"] = _json_list(r.pop("inputs_json", "[]"))
     m["runs"] = runs
+    pharma = _rows(con, "SELECT * FROM pharmacology WHERE mission_id = ? ORDER BY fetched_at DESC", (mid,))
+    for p in pharma:
+        p["pk_ceiling_ok"] = bool(p["pk_ceiling_ok"])
+    m["pharmacology"] = pharma
+    m["intake"] = _rows(con, "SELECT * FROM intake WHERE mission_id = ? ORDER BY created_at DESC", (mid,))
     return m
 
 
@@ -448,8 +454,9 @@ def create_mission(db_path: str | Path, payload: dict[str, Any], *, actor: str =
     with connect(db_path) as con:
         code = str(payload.get("code") or "").strip()
         if not code:
-            cnt = con.execute("SELECT COUNT(*) FROM missions").fetchone()[0]
-            code = f"ZGTX-{cnt + 1:02d}"
+            existing_codes = [r[0] for r in con.execute("SELECT code FROM missions").fetchall()]
+            nums = [int(m.group(1)) for c in existing_codes if (m := re.fullmatch(r"ZGTX-(\d+)", c))]
+            code = f"ZGTX-{max(nums, default=0) + 1:02d}"
         proto_text = str(payload.get("protocol_text") or payload.get("question") or title)
         proto_sha = str(payload.get("protocol_sha256") or sha256_text(proto_text))
         con.execute(
@@ -480,18 +487,22 @@ def create_mission(db_path: str | Path, payload: dict[str, Any], *, actor: str =
 
 
 def update_mission(db_path: str | Path, mission_id: str, payload: dict[str, Any], *, actor: str = "owner", actor_kind: str = "person") -> dict[str, Any] | None:
+    if actor_kind == "agent":
+        raise ValueError("agents cannot modify missions")
     allowed = ("title", "question", "status", "stage", "next_action", "last_decision", "protocol_version", "protocol_text", "protocol_note", "protocol_updated", "agent_entries")
     fields = {k: str(payload[k]) for k in allowed if k in payload}
+    if "title" in fields:
+        fields["title"] = fields["title"].strip()
+        if not fields["title"]:
+            raise ValueError("title is required")
     if "agent_entries" in fields:
         if fields["agent_entries"] not in AGENT_MODES:
             raise ValueError(f"invalid agent_entries: {fields['agent_entries']}")
-        if actor_kind == "agent":
-            raise ValueError("agents cannot change how agent entries are handled")
     if "protocol_text" in fields:
         fields["protocol_sha256"] = sha256_text(fields["protocol_text"])
         fields.setdefault("protocol_updated", utcnow()[:10])
     if not fields:
-        return None
+        raise ValueError("no fields to update")
     fields["updated_at"] = utcnow()
     sets = ", ".join(f"{k} = ?" for k in fields)
     with connect(db_path) as con:
@@ -524,7 +535,10 @@ def create_idea(db_path: str | Path, mission_id: str, payload: dict[str, Any], *
 def update_idea(db_path: str | Path, idea_id: str, payload: dict[str, Any], *, actor: str = "owner", actor_kind: str = "person") -> dict[str, Any] | None:
     fields: dict[str, Any] = {}
     if "title" in payload:
-        fields["title"] = str(payload["title"]).strip()
+        title = str(payload["title"] or "").strip()
+        if not title:
+            raise ValueError("title is required")
+        fields["title"] = title
     if "stage" in payload:
         st = str(payload["stage"])
         if st not in IDEA_STAGES:
@@ -535,7 +549,7 @@ def update_idea(db_path: str | Path, idea_id: str, payload: dict[str, Any], *, a
     if "archive_reason" in payload:
         fields["archive_reason"] = str(payload["archive_reason"]).strip()
     if not fields:
-        return None
+        raise ValueError("no fields to update")
     fields["updated_at"] = utcnow()
     sets = ", ".join(f"{k} = ?" for k in fields)
     with connect(db_path) as con:
@@ -626,19 +640,24 @@ def update_claim(db_path: str | Path, claim_id: str, payload: dict[str, Any], *,
     for k in editable + (("author",) if actor_kind == "person" else ()):
         if k in payload:
             fields[k] = str(payload[k]).strip()
+    if "statement" in fields and not fields["statement"]:
+        raise ValueError("statement is required")
     status = _check_review_change(payload, actor_kind)
     if status:
         fields["review_status"] = status
     if "stale" in payload:
         fields["stale"] = 1 if payload["stale"] else 0
     if not fields:
-        return None
+        raise ValueError("no fields to update")
     fields["updated_at"] = utcnow()
     sets = ", ".join(f"{k} = ?" for k in fields)
     with connect(db_path) as con:
-        cur = con.execute(f"UPDATE claims SET {sets} WHERE id = ?", (*fields.values(), claim_id))
-        if cur.rowcount == 0:
+        existing = con.execute("SELECT review_status FROM claims WHERE id = ?", (claim_id,)).fetchone()
+        if not existing:
             return None
+        if actor_kind == "agent" and existing["review_status"] == "owner_reviewed":
+            raise ValueError("agents cannot modify owner_reviewed claims")
+        con.execute(f"UPDATE claims SET {sets} WHERE id = ?", (*fields.values(), claim_id))
         log_audit(con, actor, "update", "claim", claim_id, _audit_detail(fields, actor_kind))
         row = dict(con.execute("SELECT * FROM claims WHERE id = ?", (claim_id,)).fetchone())
         row["stale"] = bool(row["stale"])
@@ -687,7 +706,7 @@ def create_decision(db_path: str | Path, mission_id: str, payload: dict[str, Any
 def update_decision(db_path: str | Path, decision_id: str, payload: dict[str, Any], *, actor: str = "owner", actor_kind: str = "person") -> dict[str, Any] | None:
     status = _check_review_change(payload, actor_kind)
     if not status:
-        return None
+        raise ValueError("no fields to update")
     with connect(db_path) as con:
         row = con.execute("SELECT * FROM decisions WHERE id = ?", (decision_id,)).fetchone()
         if not row:
@@ -700,6 +719,8 @@ def update_decision(db_path: str | Path, decision_id: str, payload: dict[str, An
 
 
 def set_gate(db_path: str | Path, mission_id: str, code: str, payload: dict[str, Any], *, actor: str = "owner", actor_kind: str = "person") -> dict[str, Any]:
+    if not isinstance(payload, dict):
+        raise ValueError("invalid gate payload")
     code = str(code or "").strip()
     if not code:
         raise ValueError("gate code is required")
@@ -713,7 +734,12 @@ def set_gate(db_path: str | Path, mission_id: str, code: str, payload: dict[str,
         existing = con.execute("SELECT * FROM gates WHERE id = ?", (gid,)).fetchone()
         name = str(payload.get("name") or (existing["name"] if existing else code)).strip()
         detail = str(payload.get("detail") if "detail" in payload else (existing["detail"] if existing else "")).strip()
-        order = int(payload.get("sort_order", existing["sort_order"] if existing else con.execute("SELECT COUNT(*) FROM gates WHERE mission_id = ?", (mission_id,)).fetchone()[0]))
+        default_order = existing["sort_order"] if existing else con.execute("SELECT COUNT(*) FROM gates WHERE mission_id = ?", (mission_id,)).fetchone()[0]
+        raw_order = payload.get("sort_order", default_order)
+        try:
+            order = int(default_order if raw_order is None else raw_order)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("invalid sort_order") from exc
         con.execute(
             """INSERT INTO gates(id, mission_id, code, name, state, detail, sort_order, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(id) DO UPDATE SET name=excluded.name, state=excluded.state, detail=excluded.detail, sort_order=excluded.sort_order, updated_at=excluded.updated_at""",
@@ -724,7 +750,31 @@ def set_gate(db_path: str | Path, mission_id: str, code: str, payload: dict[str,
 
 
 def _insert_run(con: sqlite3.Connection, mission_id: str, run: dict[str, Any], now: str) -> str:
+    if not isinstance(run, dict) or not str(run.get("script") or "").strip():
+        raise ValueError("script is required")
     rid = str(run.get("id") or new_id("run"))
+    existing = con.execute("SELECT mission_id FROM runs WHERE id = ?", (rid,)).fetchone()
+    if existing and existing["mission_id"] != mission_id:
+        raise ValueError("run id belongs to another mission")
+    params = run.get("params")
+    if params is None:
+        params = {}
+    elif not isinstance(params, dict):
+        raise ValueError("params must be an object")
+    outputs = run.get("outputs")
+    if outputs is None:
+        outputs = []
+    elif not isinstance(outputs, list):
+        raise ValueError("outputs must be a list")
+    inputs = run.get("inputs")
+    if inputs is None:
+        inputs = []
+    elif not isinstance(inputs, list):
+        raise ValueError("inputs must be a list")
+    try:
+        peak_ram = float(run.get("peak_ram_mb") or 0)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("invalid peak_ram_mb") from exc
     con.execute(
         """INSERT INTO runs(id, mission_id, script, tool, git_commit, env_lock, host, ran_at, gate_status, peak_ram_mb, summary, params_json, outputs_json, inputs_json, created_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -732,10 +782,10 @@ def _insert_run(con: sqlite3.Connection, mission_id: str, run: dict[str, Any], n
         (
             rid, mission_id, str(run["script"]), str(run.get("tool") or "python"), str(run.get("git_commit") or ""),
             str(run.get("env_lock") or ""), str(run.get("host") or ""), str(run.get("ran_at") or now),
-            str(run.get("gate_status") or "PASS"), float(run.get("peak_ram_mb") or 0), str(run.get("summary") or ""),
-            json.dumps(run.get("params") or {}, ensure_ascii=False),
-            json.dumps([str(o) for o in run.get("outputs") or []], ensure_ascii=False),
-            json.dumps([str(i) for i in run.get("inputs") or []], ensure_ascii=False),
+            str(run.get("gate_status") or "PASS"), peak_ram, str(run.get("summary") or ""),
+            json.dumps(params, ensure_ascii=False),
+            json.dumps([str(o) for o in outputs], ensure_ascii=False),
+            json.dumps([str(i) for i in inputs], ensure_ascii=False),
             now,
         ),
     )
@@ -743,7 +793,7 @@ def _insert_run(con: sqlite3.Connection, mission_id: str, run: dict[str, Any], n
 
 
 def add_run(db_path: str | Path, mission_id: str, run: dict[str, Any], *, actor: str = "owner", actor_kind: str = "person") -> dict[str, Any]:
-    if not str(run.get("script") or "").strip():
+    if not isinstance(run, dict) or not str(run.get("script") or "").strip():
         raise ValueError("script is required")
     with connect(db_path) as con:
         _require_mission(con, mission_id)
@@ -801,9 +851,16 @@ def update_intake_state(db_path: str | Path, intake_id: str, state: str, mission
 
 
 def add_pharmacology(db_path: str | Path, payload: dict[str, Any], *, actor: str = "owner", actor_kind: str = "person") -> dict[str, Any]:
+    if not isinstance(payload, dict):
+        raise ValueError("invalid pharmacology payload")
     compound = str(payload.get("compound") or "").strip()
     if not compound:
         raise ValueError("compound is required")
+    raw_ruler = payload.get("ruler_pct")
+    try:
+        ruler_pct = 30 if raw_ruler is None else int(raw_ruler)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("invalid ruler_pct") from exc
     now = utcnow()
     pid = str(payload.get("id") or new_id("ph"))
     with connect(db_path) as con:
@@ -827,7 +884,7 @@ def add_pharmacology(db_path: str | Path, payload: dict[str, Any], *, actor: str
                 str(payload.get("units") or "nM"),
                 str(payload.get("source_doc") or ""),
                 1 if payload.get("pk_ceiling_ok", True) else 0,
-                int(payload.get("ruler_pct", 30)),
+                ruler_pct,
                 str(payload.get("note") or ""),
                 now,
             ),
@@ -843,141 +900,149 @@ def ingest_payload(db_path: str | Path, payload: dict[str, Any], *, actor: str =
 
     Unknown top-level keys are ignored so add-ons can carry their own data alongside.
     """
+    if not isinstance(payload, dict):
+        raise ValueError("invalid ingest payload")
     now = utcnow()
     counts = {"runs": 0, "datasets": 0, "zotero": 0, "missions": 0, "claims": 0, "gates": 0}
-    with connect(db_path) as con:
-        for m in payload.get("missions") or []:
-            mid = str(m["id"])
-            proto_text = str(m.get("protocol_text") or m.get("question") or m["title"])
-            proto_sha = str(m.get("protocol_sha256") or sha256_text(proto_text))
-            mode = str(m.get("agent_entries") or "review")
-            if mode not in AGENT_MODES:
-                raise ValueError(f"invalid agent_entries: {mode}")
-            con.execute(
-                """INSERT INTO missions(id, code, title, question, status, stage, next_action, last_decision,
-                   protocol_version, protocol_text, protocol_sha256, protocol_note, protocol_updated, agent_entries, created_at, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                   ON CONFLICT(id) DO UPDATE SET
-                     title=excluded.title, question=excluded.question, status=excluded.status, stage=excluded.stage,
-                     next_action=excluded.next_action, last_decision=excluded.last_decision,
-                     protocol_version=excluded.protocol_version, protocol_sha256=excluded.protocol_sha256,
-                     protocol_note=excluded.protocol_note, protocol_updated=excluded.protocol_updated, updated_at=excluded.updated_at""",
-                (
-                    mid, m["code"], m["title"], m.get("question", ""), m.get("status", "Active Research"),
-                    m.get("stage", "Active Research"), m.get("next_action", ""), m.get("last_decision", ""),
-                    m.get("protocol_version", "v1.0-frozen"), proto_text, proto_sha, m.get("protocol_note", ""),
-                    m.get("protocol_updated", now[:10]), mode, m.get("created_at", now), now,
-                ),
-            )
-            counts["missions"] += 1
-            for idx, g in enumerate(m.get("gates") or []):
-                gid = str(g.get("id") or f"{mid}-{g['code']}")
+    try:
+        with connect(db_path) as con:
+            for m in payload.get("missions") or []:
+                mid = str(m["id"])
+                proto_text = str(m.get("protocol_text") or m.get("question") or m["title"])
+                proto_sha = str(m.get("protocol_sha256") or sha256_text(proto_text))
+                mode = str(m.get("agent_entries") or "review")
+                if mode not in AGENT_MODES:
+                    raise ValueError(f"invalid agent_entries: {mode}")
                 con.execute(
-                    """INSERT INTO gates(id, mission_id, code, name, state, detail, sort_order, updated_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                       ON CONFLICT(id) DO UPDATE SET name=excluded.name, state=excluded.state, detail=excluded.detail, updated_at=excluded.updated_at""",
-                    (gid, mid, g["code"], g["name"], g.get("state", "pending"), g.get("detail", ""), idx, now),
-                )
-                counts["gates"] += 1
-            for idea in m.get("ideas") or []:
-                iid = str(idea.get("id") or new_id("idea"))
-                con.execute(
-                    """INSERT OR IGNORE INTO ideas(id, mission_id, title, stage, rationale, archive_reason, created_at, updated_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (iid, mid, idea["title"], idea.get("stage", "Seed"), idea.get("rationale", ""), idea.get("archive_reason", ""), now, now),
-                )
-            for src in m.get("sources") or []:
-                con.execute(
-                    """INSERT OR IGNORE INTO sources(id, mission_id, zotero_key, pmid, doi, title, authors, venue, year, source_type, reading_scope, url, version_note, created_at, updated_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    """INSERT INTO missions(id, code, title, question, status, stage, next_action, last_decision,
+                       protocol_version, protocol_text, protocol_sha256, protocol_note, protocol_updated, agent_entries, created_at, updated_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                       ON CONFLICT(id) DO UPDATE SET
+                         title=excluded.title, question=excluded.question, status=excluded.status, stage=excluded.stage,
+                         next_action=excluded.next_action, last_decision=excluded.last_decision,
+                         protocol_version=excluded.protocol_version, protocol_text=excluded.protocol_text,
+                         protocol_sha256=excluded.protocol_sha256, protocol_note=excluded.protocol_note,
+                         protocol_updated=excluded.protocol_updated, updated_at=excluded.updated_at""",
                     (
-                        str(src.get("id") or new_id("src")), mid, src.get("zotero_key", ""), src.get("pmid", ""), src.get("doi", ""),
-                        src["title"], src.get("authors", ""), src.get("venue", ""), src.get("year", ""),
-                        src.get("source_type", "journalArticle"), src.get("reading_scope", "Abstract only"), src.get("url", ""),
-                        src.get("version_note", ""), src.get("created_at", now), now,
+                        mid, m["code"], m["title"], m.get("question", ""), m.get("status", "Active Research"),
+                        m.get("stage", "Active Research"), m.get("next_action", ""), m.get("last_decision", ""),
+                        m.get("protocol_version", "v1.0-frozen"), proto_text, proto_sha, m.get("protocol_note", ""),
+                        m.get("protocol_updated", now[:10]), mode, m.get("created_at", now), now,
                     ),
                 )
-            for dec in m.get("decisions") or []:
-                did = str(dec.get("id") or new_id("dec"))
+                counts["missions"] += 1
+                for idx, g in enumerate(m.get("gates") or []):
+                    gid = str(g.get("id") or f"{mid}-{g['code']}")
+                    con.execute(
+                        """INSERT INTO gates(id, mission_id, code, name, state, detail, sort_order, updated_at)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                           ON CONFLICT(id) DO UPDATE SET name=excluded.name, state=excluded.state, detail=excluded.detail, updated_at=excluded.updated_at""",
+                        (gid, mid, g["code"], g["name"], g.get("state", "pending"), g.get("detail", ""), idx, now),
+                    )
+                    counts["gates"] += 1
+                for idea in m.get("ideas") or []:
+                    iid = str(idea.get("id") or new_id("idea"))
+                    con.execute(
+                        """INSERT OR IGNORE INTO ideas(id, mission_id, title, stage, rationale, archive_reason, created_at, updated_at)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (iid, mid, idea["title"], idea.get("stage", "Seed"), idea.get("rationale", ""), idea.get("archive_reason", ""), now, now),
+                    )
+                for src in m.get("sources") or []:
+                    con.execute(
+                        """INSERT OR IGNORE INTO sources(id, mission_id, zotero_key, pmid, doi, title, authors, venue, year, source_type, reading_scope, url, version_note, created_at, updated_at)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (
+                            str(src.get("id") or new_id("src")), mid, src.get("zotero_key", ""), src.get("pmid", ""), src.get("doi", ""),
+                            src["title"], src.get("authors", ""), src.get("venue", ""), src.get("year", ""),
+                            src.get("source_type", "journalArticle"), src.get("reading_scope", "Abstract only"), src.get("url", ""),
+                            src.get("version_note", ""), src.get("created_at", now), now,
+                        ),
+                    )
+                for dec in m.get("decisions") or []:
+                    did = str(dec.get("id") or new_id("dec"))
+                    con.execute(
+                        """INSERT OR IGNORE INTO decisions(id, mission_id, date, author, title, alternatives, rationale, next_step, review_status, created_at)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (did, mid, dec.get("date", now[:10]), dec.get("author", actor), dec["title"], dec.get("alternatives", ""), dec.get("rationale", ""), dec.get("next_step", ""), dec.get("review_status", "owner_reviewed"), now),
+                    )
+                for cl in m.get("claims") or []:
+                    cid = str(cl.get("id") or new_id("cl"))
+                    con.execute(
+                        """INSERT OR IGNORE INTO claims(id, mission_id, source_id, statement, category, source_title, zotero_key, pmid,
+                           reading_scope, study_context, limitations, counterpoint, author, review_status, stale, stale_reason, created_at, updated_at)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (
+                            cid, mid, cl.get("source_id"), cl["statement"], cl.get("category", "Published finding"), cl.get("source_title", ""),
+                            cl.get("zotero_key", ""), cl.get("pmid", ""), cl.get("reading_scope", "Abstract only"),
+                            cl.get("study_context", ""), cl.get("limitations", ""), cl.get("counterpoint", ""),
+                            cl.get("author", actor), cl.get("review_status", "ai_suggestion"),
+                            1 if cl.get("stale") else 0, cl.get("stale_reason", ""), now, now,
+                        ),
+                    )
+                    counts["claims"] += 1
+
+            for ds in payload.get("datasets") or []:
+                did = str(ds.get("id") or new_id("ds"))
                 con.execute(
-                    """INSERT OR IGNORE INTO decisions(id, mission_id, date, author, title, alternatives, rationale, next_step, review_status, created_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (did, mid, dec.get("date", now[:10]), dec.get("author", actor), dec["title"], dec.get("alternatives", ""), dec.get("rationale", ""), dec.get("next_step", ""), dec.get("review_status", "owner_reviewed"), now),
-                )
-            for cl in m.get("claims") or []:
-                cid = str(cl.get("id") or new_id("cl"))
-                con.execute(
-                    """INSERT OR IGNORE INTO claims(id, mission_id, source_id, statement, category, source_title, zotero_key, pmid,
-                       reading_scope, study_context, limitations, counterpoint, author, review_status, stale, stale_reason, created_at, updated_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    """INSERT INTO datasets(id, mission_id, name, source_url, commit_ref, sha256, biological_unit, license_note, location, warning, updated_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                       ON CONFLICT(id) DO UPDATE SET sha256=excluded.sha256, commit_ref=excluded.commit_ref, warning=excluded.warning, updated_at=excluded.updated_at""",
                     (
-                        cid, mid, cl.get("source_id"), cl["statement"], cl.get("category", "Published finding"), cl.get("source_title", ""),
-                        cl.get("zotero_key", ""), cl.get("pmid", ""), cl.get("reading_scope", "Abstract only"),
-                        cl.get("study_context", ""), cl.get("limitations", ""), cl.get("counterpoint", ""),
-                        cl.get("author", actor), cl.get("review_status", "ai_suggestion"),
-                        1 if cl.get("stale") else 0, cl.get("stale_reason", ""), now, now,
+                        did, ds["mission_id"], ds["name"], ds.get("source_url", ""), ds.get("commit_ref", ""),
+                        ds.get("sha256", ""), ds.get("biological_unit", ""), ds.get("license_note", ""),
+                        ds.get("location", ""), ds.get("warning", ""), now,
                     ),
                 )
-                counts["claims"] += 1
+                counts["datasets"] += 1
 
-        for ds in payload.get("datasets") or []:
-            did = str(ds.get("id") or new_id("ds"))
-            con.execute(
-                """INSERT INTO datasets(id, mission_id, name, source_url, commit_ref, sha256, biological_unit, license_note, location, warning, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                   ON CONFLICT(id) DO UPDATE SET sha256=excluded.sha256, commit_ref=excluded.commit_ref, warning=excluded.warning, updated_at=excluded.updated_at""",
-                (
-                    did, ds["mission_id"], ds["name"], ds.get("source_url", ""), ds.get("commit_ref", ""),
-                    ds.get("sha256", ""), ds.get("biological_unit", ""), ds.get("license_note", ""),
-                    ds.get("location", ""), ds.get("warning", ""), now,
-                ),
-            )
-            counts["datasets"] += 1
+            for run in payload.get("runs") or []:
+                _insert_run(con, str(run["mission_id"]), run, now)
+                counts["runs"] += 1
 
-        for run in payload.get("runs") or []:
-            _insert_run(con, str(run["mission_id"]), run, now)
-            counts["runs"] += 1
+            for z in payload.get("zotero") or []:
+                con.execute(
+                    """INSERT INTO zotero_cache(item_key, collection, title, authors, year, item_type, doi, url, synced_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                       ON CONFLICT(item_key) DO UPDATE SET collection=excluded.collection, title=excluded.title, authors=excluded.authors, year=excluded.year, doi=excluded.doi, synced_at=excluded.synced_at""",
+                    (
+                        str(z["item_key"]), str(z.get("collection", "")), str(z["title"]), str(z.get("authors", "")),
+                        str(z.get("year", "")), str(z.get("item_type", "journalArticle")), str(z.get("doi", "")),
+                        str(z.get("url", "")), now,
+                    ),
+                )
+                counts["zotero"] += 1
 
-        for z in payload.get("zotero") or []:
-            con.execute(
-                """INSERT INTO zotero_cache(item_key, collection, title, authors, year, item_type, doi, url, synced_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                   ON CONFLICT(item_key) DO UPDATE SET collection=excluded.collection, title=excluded.title, authors=excluded.authors, year=excluded.year, doi=excluded.doi, synced_at=excluded.synced_at""",
-                (
-                    str(z["item_key"]), str(z.get("collection", "")), str(z["title"]), str(z.get("authors", "")),
-                    str(z.get("year", "")), str(z.get("item_type", "journalArticle")), str(z.get("doi", "")),
-                    str(z.get("url", "")), now,
-                ),
-            )
-            counts["zotero"] += 1
+            for p in payload.get("pharmacology") or []:
+                pid = str(p.get("id") or new_id("ph"))
+                raw_ruler = p.get("ruler_pct")
+                ruler_pct = 30 if raw_ruler is None else int(raw_ruler)
+                con.execute(
+                    """INSERT OR IGNORE INTO pharmacology(id, mission_id, compound, formula, chembl_id, target, organism, assay_id,
+                       activity_type, relation, value, units, source_doc, pk_ceiling_ok, ruler_pct, note, fetched_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        pid, p.get("mission_id"), p["compound"], p.get("formula", ""), p.get("chembl_id", ""),
+                        p.get("target", ""), p.get("organism", "Homo sapiens"), p.get("assay_id", ""),
+                        p.get("activity_type", "IC50"), p.get("relation", "="), str(p.get("value", "")),
+                        p.get("units", "nM"), p.get("source_doc", ""), 1 if p.get("pk_ceiling_ok", True) else 0,
+                        ruler_pct, p.get("note", ""), now,
+                    ),
+                )
 
-        for p in payload.get("pharmacology") or []:
-            pid = str(p.get("id") or new_id("ph"))
-            con.execute(
-                """INSERT OR IGNORE INTO pharmacology(id, mission_id, compound, formula, chembl_id, target, organism, assay_id,
-                   activity_type, relation, value, units, source_doc, pk_ceiling_ok, ruler_pct, note, fetched_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (
-                    pid, p.get("mission_id"), p["compound"], p.get("formula", ""), p.get("chembl_id", ""),
-                    p.get("target", ""), p.get("organism", "Homo sapiens"), p.get("assay_id", ""),
-                    p.get("activity_type", "IC50"), p.get("relation", "="), str(p.get("value", "")),
-                    p.get("units", "nM"), p.get("source_doc", ""), 1 if p.get("pk_ceiling_ok", True) else 0,
-                    int(p.get("ruler_pct", 30)), p.get("note", ""), now,
-                ),
-            )
+            for s in payload.get("intake") or []:
+                sid = str(s.get("id") or new_id("sig"))
+                con.execute(
+                    """INSERT OR IGNORE INTO intake(id, mission_id, kind, source, title, authors, id_ref, zotero_key, summary, state, created_at, updated_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (sid, s.get("mission_id"), s.get("kind", "Paper"), s.get("source", ""), s["title"], s.get("authors", ""), s.get("id_ref", ""), s.get("zotero_key", ""), s.get("summary", ""), s.get("state", "new"), now, now),
+                )
 
-        for s in payload.get("intake") or []:
-            sid = str(s.get("id") or new_id("sig"))
-            con.execute(
-                """INSERT OR IGNORE INTO intake(id, mission_id, kind, source, title, authors, id_ref, zotero_key, summary, state, created_at, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (sid, s.get("mission_id"), s.get("kind", "Paper"), s.get("source", ""), s["title"], s.get("authors", ""), s.get("id_ref", ""), s.get("zotero_key", ""), s.get("summary", ""), s.get("state", "new"), now, now),
-            )
-
-        z_total = con.execute("SELECT COUNT(*) FROM zotero_cache").fetchone()[0]
-        sync = {"last_sync_at": now, "host": str(payload.get("host") or ""), "zotero_count": z_total}
-        _set_meta(con, "sync", sync)
-        log_audit(con, actor, "ingest", "sync", sync["host"] or "cli", _audit_detail(counts, actor_kind))
+            z_total = con.execute("SELECT COUNT(*) FROM zotero_cache").fetchone()[0]
+            sync = {"last_sync_at": now, "host": str(payload.get("host") or ""), "zotero_count": z_total}
+            _set_meta(con, "sync", sync)
+            log_audit(con, actor, "ingest", "sync", sync["host"] or "cli", _audit_detail(counts, actor_kind))
+    except (TypeError, KeyError) as exc:
+        raise ValueError(f"invalid ingest payload: {exc}") from exc
     return {"ok": True, "counts": counts, "synced_at": now}
 
 
