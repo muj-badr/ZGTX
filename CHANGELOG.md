@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1 — 2027-01-01
+- Scope ChEMBL pharmacology assays to the active mission on the Desk and Runs & Data screens.
+- Hide the Pharmacology Slide on the Desk when a mission has no saved assays.
+
 ## 0.1.0 — 2026-12-11
 First public release. Early: expect changes.
 - Installable package with a `zgtx` command (`pip install`), no runtime dependencies.

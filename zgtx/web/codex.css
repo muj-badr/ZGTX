@@ -241,6 +241,7 @@ button:not(.me) { cursor: pointer; }
   gap: 18px;
   align-items: stretch;
 }
+.desk-stage-2 { grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr); }
 .mol-slide, .balance-card {
   background: var(--sheet-2);
   border: 1px solid var(--edge);
@@ -402,7 +403,7 @@ table.data td { padding: 11px 10px 11px 0; border-bottom: 1px solid var(--hair);
 }
 
 @media (max-width: 1060px) {
-  .desk-stage, .two-col { grid-template-columns: 1fr; }
+  .desk-stage, .desk-stage-2, .two-col { grid-template-columns: 1fr; }
   .dossier { border-radius: 14px; padding: 18px; }
   .btn, .ftab, .mol-btn { min-height: 44px; }
   .backdrop { padding: 0; align-items: end; }

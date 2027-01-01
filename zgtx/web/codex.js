@@ -86,10 +86,12 @@
   }
 
   const getM = () => state?.missions?.find(m => m.id === activeMissionId) || null;
+  const missionPharma = m => (state?.pharmacology || []).filter(p => p.mission_id === m.id);
 
   function renderArtifacts(m) {
-    const phList = state.pharmacology || [];
-    const ph = phList[Math.min(molIdx, Math.max(0, phList.length - 1))];
+    const phList = missionPharma(m);
+    const activeMol = Math.min(molIdx, Math.max(0, phList.length - 1));
+    const ph = phList[activeMol];
     const revCount = m.claims.filter(c => c.review_status === 'owner_reviewed' && !c.stale).length;
     const unrevCount = m.claims.length - revCount;
     const tiltDeg = Math.max(-14, Math.min(14, (unrevCount - revCount) * 7));
@@ -98,31 +100,30 @@
     const recCls = !rec ? 'warn' : (rec.gate_status === 'PASS' ? 'pass' : (rec.gate_status.startsWith('FAIL') ? 'fail' : 'warn'));
 
     return `
-      <section class="desk-stage">
+      <section class="desk-stage${ph ? '' : ' desk-stage-2'}">
+        ${ph ? `
         <article class="mol-slide">
           <div class="art-head">
             <h2>Pharmacology Slide</h2>
-            <span class="mono" style="font-size:11.5px;color:var(--ink3)">${ph ? esc(ph.chembl_id || 'ChEMBL') : 'No assays yet'}</span>
+            <span class="mono" style="font-size:11.5px;color:var(--ink3)">${esc(ph.chembl_id || 'ChEMBL')}</span>
           </div>
-          ${ph ? `
-            <div class="mol-switch" role="tablist" aria-label="Select compound">
-              ${phList.slice(0, 4).map((item, i) => `<button class="mol-btn ${i === molIdx ? 'active' : ''}" data-mol="${i}">${esc(item.compound)}</button>`).join('')}
+          <div class="mol-switch" role="tablist" aria-label="Select compound">
+            ${phList.slice(0, 4).map((item, i) => `<button class="mol-btn ${i === activeMol ? 'active' : ''}" data-mol="${i}">${esc(item.compound)}</button>`).join('')}
+          </div>
+          <div class="mol-canvas">${SVG_MOLS[ph.chembl_id] || genericMolSvg(ph)}</div>
+          <div class="ruler">
+            <div style="display:flex;justify-content:space-between;font-size:12px;gap:8px;flex-wrap:wrap">
+              <strong class="mono">${esc(ph.activity_type)} ${esc(ph.relation)} ${esc(ph.value)} ${esc(ph.units)}</strong>
+              <span class="mono ${ph.pk_ceiling_ok ? 'st-ok' : 'st-fail'}">${ph.pk_ceiling_ok ? 'In plasma range' : 'Above PK ceiling'}</span>
             </div>
-            <div class="mol-canvas">${SVG_MOLS[ph.chembl_id] || genericMolSvg(ph)}</div>
-            <div class="ruler">
-              <div style="display:flex;justify-content:space-between;font-size:12px;gap:8px;flex-wrap:wrap">
-                <strong class="mono">${esc(ph.activity_type)} ${esc(ph.relation)} ${esc(ph.value)} ${esc(ph.units)}</strong>
-                <span class="mono ${ph.pk_ceiling_ok ? 'st-ok' : 'st-fail'}">${ph.pk_ceiling_ok ? 'In plasma range' : 'Above PK ceiling'}</span>
-              </div>
-              <div class="ruler-bar" aria-label="Log potency vs plasma ceiling">
-                <div class="ruler-zone"></div>
-                <div class="ruler-pin" style="left:${Math.max(4, Math.min(96, ph.ruler_pct || 30))}%;background:${ph.pk_ceiling_ok ? 'var(--acc)' : 'var(--ruby)'}"></div>
-              </div>
-              <div class="ruler-ticks mono"><span>0.1 nM</span><span>100 nM</span><span>10 µM (PK cap)</span><span>50 mM</span></div>
-              <span class="td-sub">${esc(ph.note || ph.target)}</span>
+            <div class="ruler-bar" aria-label="Log potency vs plasma ceiling">
+              <div class="ruler-zone"></div>
+              <div class="ruler-pin" style="left:${Math.max(4, Math.min(96, ph.ruler_pct || 30))}%;background:${ph.pk_ceiling_ok ? 'var(--acc)' : 'var(--ruby)'}"></div>
             </div>
-          ` : `<p class="sub">Query ChEMBL under Runs &amp; Data to pin measured assays.</p>`}
-        </article>
+            <div class="ruler-ticks mono"><span>0.1 nM</span><span>100 nM</span><span>10 µM (PK cap)</span><span>50 mM</span></div>
+            <span class="td-sub">${esc(ph.note || ph.target)}</span>
+          </div>
+        </article>` : ''}
 
         <article class="balance-card">
           <div class="art-head">
@@ -379,7 +380,7 @@
             <table class="data">
               <thead><tr><th>Compound</th><th>Target &amp; Organism</th><th>Assay</th><th>Measurement</th><th>Note</th></tr></thead>
               <tbody>
-                ${(state.pharmacology || []).map(p => `
+                ${missionPharma(m).length ? missionPharma(m).map(p => `
                   <tr>
                     <td><strong>${esc(p.compound)}</strong><span class="td-sub mono">${esc(p.chembl_id)}</span></td>
                     <td>${esc(p.target)}<span class="td-sub">${esc(p.organism)}</span></td>
@@ -387,7 +388,7 @@
                     <td class="mono ${p.pk_ceiling_ok ? 'st-ok' : 'st-fail'}">${esc(p.activity_type)} ${esc(p.relation)} ${esc(p.value)} ${esc(p.units)}</td>
                     <td>${esc(p.note)}</td>
                   </tr>
-                `).join('')}
+                `).join('') : `<tr><td colspan="5" class="sub">No assays saved for this project yet.</td></tr>`}
               </tbody>
             </table>
           </div>
@@ -494,6 +495,7 @@
   function wireEvents(m) {
     document.querySelectorAll('[data-mid]').forEach(b => b.addEventListener('click', () => {
       activeMissionId = b.dataset.mid;
+      molIdx = 0;
       receiptIdx = 0;
       render();
     }));
@@ -723,6 +725,8 @@
         body: JSON.stringify({ title: $('#mTitle').value, question: $('#mQ').value, next_action: $('#mNext').value, agent_entries: $('#mAgent').value }),
       });
       activeMissionId = created.id;
+      molIdx = 0;
+      receiptIdx = 0;
       closeModal();
       toast('Mission created');
       await refresh();

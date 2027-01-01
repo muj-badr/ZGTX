@@ -143,6 +143,22 @@ class OpenModeTests(ServerCase):
         self.assertEqual(self.jreq("/api/missions/nope/claims", "POST", {"statement": "x"})[0], 400)
         self.assertEqual(self.jreq("/api/claims/nope", "PATCH", {"statement": "x"})[0], 404)
 
+    def test_pharmacology_is_scoped_per_mission_in_client_and_state(self) -> None:
+        _, m1 = self.jreq("/api/missions", "POST", {"title": "Pharma Mission"})
+        _, m2 = self.jreq("/api/missions", "POST", {"title": "Supply Chain Mission"})
+        st, ph = self.jreq("/api/pharmacology", "POST", {
+            "mission_id": m1["id"], "compound": "Vemurafenib", "chembl_id": "CHEMBL1229517",
+            "target": "BRAF", "organism": "Homo sapiens", "assay_id": "CHEMBL1",
+            "activity_type": "IC50", "relation": "=", "value": 31.0, "units": "nM",
+        })
+        self.assertEqual((st, ph["mission_id"]), (201, m1["id"]))
+        _, state = self.jreq("/api/state")
+        self.assertEqual([p["mission_id"] for p in state["pharmacology"]], [m1["id"]])
+        self.assertNotIn(m2["id"], [p["mission_id"] for p in state["pharmacology"]])
+        js = (Path(server.WEB_DIR) / "codex.js").read_text(encoding="utf-8")
+        self.assertIn("p.mission_id === m.id", js)
+        self.assertIn("desk-stage-2", js)
+
 
 class ProxyModeTests(ServerCase):
     env = {"ZGTX_AUTH": "proxy", "ZGTX_PROXY_HEADERS": "X-Test-User", "ZGTX_TOKEN_PREFIX": "/agents"}
